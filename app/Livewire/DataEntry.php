@@ -7,6 +7,7 @@ use App\Models\Question;
 use App\Models\Respondent;
 use App\Models\Response;
 use App\Models\Survey;
+use App\Support\DatabaseBackup;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Renderless;
@@ -101,6 +102,10 @@ class DataEntry extends Component
             $response->answers()->createMany($rows->all());
             $response->touch();
         });
+
+        // Cadangan otomatis menumpang pada penyimpanan: dijalankan sesudah respons terkirim,
+        // paling sering sekali per jarak minimum, jadi input tidak ikut melambat.
+        defer(fn () => DatabaseBackup::run())->name('cadangan-database');
 
         return ['done' => $this->survey->responses()->count()];
     }

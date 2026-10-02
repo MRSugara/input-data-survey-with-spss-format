@@ -12,8 +12,10 @@ use App\Models\Question;
 use App\Models\Survey;
 use App\Models\User;
 use App\Spss\SpssExporter;
+use App\Support\DatabaseBackup;
 use Database\Seeders\TbSurveySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use OpenSpout\Reader\XLSX\Reader as XlsxReader;
 use SPSS\Sav\Reader;
@@ -70,6 +72,43 @@ class SurveyFlowTest extends TestCase
             ->set('name', 'Survei Kepuasan')
             ->call('create')
             ->assertRedirect(route('surveys.questions', Survey::first()));
+    }
+
+    public function test_database_backup_is_consistent_and_rotates(): void
+    {
+        $source = sys_get_temp_dir().'/uji-cadangan-'.uniqid().'.sqlite';
+        $directory = sys_get_temp_dir().'/uji-cadangan-'.uniqid();
+        touch($source);
+
+        config(['database.connections.cadangan' => ['driver' => 'sqlite', 'database' => $source, 'foreign_key_constraints' => true]]);
+        config(['backup.path' => $directory, 'backup.keep' => 2, 'backup.interval' => 60]);
+        DB::setDefaultConnection('cadangan');
+
+        try {
+            DB::statement('create table catatan (isi text)');
+            DB::table('catatan')->insert(['isi' => 'satu']);
+
+            $first = DatabaseBackup::run();
+            $this->assertFileExists($first);
+            $this->assertSame('satu', (new \PDO('sqlite:'.$first))->query('select isi from catatan')->fetchColumn());
+
+            // Belum sejam dan data tidak berubah: dilewati, kecuali dipaksa.
+            $this->assertNull(DatabaseBackup::run());
+
+            $this->travel(2)->seconds();
+            $this->assertNotNull(DatabaseBackup::run(force: true));
+            $this->travel(2)->seconds();
+            $this->assertNotNull(DatabaseBackup::run(force: true));
+
+            // Hanya dua cadangan terbaru yang disimpan.
+            $this->assertCount(2, glob($directory.'/database-*.sqlite'));
+            $this->assertFileDoesNotExist($first);
+        } finally {
+            DB::setDefaultConnection('sqlite');
+            DB::purge('cadangan');
+            array_map('unlink', [...glob($directory.'/*'), $source]);
+            @rmdir($directory);
+        }
     }
 
     public function test_survey_can_be_renamed(): void
