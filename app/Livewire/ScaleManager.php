@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Analysis\Stats;
 use App\Analysis\SurveyData;
 use App\Models\Question;
 use App\Models\Scale;
@@ -182,6 +183,42 @@ class ScaleManager extends Component
             ->map(fn ($category) => $category['label'].' | '.$this->number($category['min']))
             ->implode("\n");
         $this->scoresText = '';
+    }
+
+    /**
+     * Isi kolom kategori dari data yang sudah terinput, untuk skala yang sedang diubah:
+     * "median" membagi dua (di bawah / mulai dari median), "sd" membagi tiga dengan batas
+     * rata-rata − SD dan rata-rata + SD. Hasilnya masih bisa disunting sebelum disimpan.
+     */
+    public function fillCategories(string $method): void
+    {
+        $data = new SurveyData($this->survey);
+        $scale = $data->scales->firstWhere('id', $this->editingId);
+
+        if (! $scale) {
+            return;
+        }
+
+        $totals = $data->responses
+            ->map(fn ($response) => $data->scaleTotal($response, $scale))
+            ->filter(fn ($total) => $total !== null)
+            ->values()
+            ->all();
+
+        if (count($totals) < 2) {
+            throw ValidationException::withMessages(['categoriesText' => 'Belum cukup data berskor untuk menghitung batas kategori.']);
+        }
+
+        $lowest = $data->scaleRange($scale)[0] ?? min($totals);
+
+        $categories = $method === 'median'
+            ? ['Rendah' => $lowest, 'Tinggi' => Stats::median($totals)]
+            : ['Rendah' => $lowest, 'Sedang' => Stats::mean($totals) - Stats::sd($totals), 'Tinggi' => Stats::mean($totals) + Stats::sd($totals)];
+
+        $this->resetErrorBag('categoriesText');
+        $this->categoriesText = collect($categories)
+            ->map(fn (float $min, string $label) => $label.' | '.$this->number(round($min, 2)))
+            ->implode("\n");
     }
 
     public function delete(int $scaleId): void

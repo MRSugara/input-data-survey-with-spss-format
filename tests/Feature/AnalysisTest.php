@@ -98,14 +98,27 @@ class AnalysisTest extends TestCase
 
         $manager->set('search', 'Lowokwaru')->assertSee('WAGINAH')->assertDontSee('SUBAIRI M.');
 
+        // Opsi soal multi-jawaban bisa masuk tabel silang sebagai variabel Ya/Tidak.
+        $multi = $survey->questions()->create(['position' => 2, 'text' => 'Sumber info', 'multiple' => true]);
+        $multi->options()->createMany([['position' => 1, 'label' => 'Buku'], ['position' => 2, 'label' => 'Internet']]);
+
         // Kolom tambahan ikut diunduh; yang isinya angka semua menjadi variabel numerik.
         $question = $survey->questions()->create(['position' => 1, 'text' => 'Setuju?']);
         $question->options()->createMany([['position' => 1, 'label' => 'Ya'], ['position' => 2, 'label' => 'Tidak']]);
         $entry = Livewire::test(DataEntry::class, ['survey' => $survey]);
 
-        foreach ($survey->respondents()->get() as $respondent) {
-            $entry->call('save', $respondent->id, [['q' => $question->id, 'type' => 'option', 'option' => $question->options()->first()->id]]);
+        foreach ($survey->respondents()->get() as $i => $respondent) {
+            $entry->call('save', $respondent->id, [
+                ['q' => $question->id, 'type' => 'option', 'option' => $question->options()->orderBy('position')->get()[$i]->id],
+                ['q' => $multi->id, 'type' => 'multi', 'options' => [$multi->options()->orderBy('position')->get()[$i]->id], 'other' => false],
+            ])->assertHasNoErrors();
         }
+
+        $book = $multi->options()->orderBy('position')->first();
+        Livewire::test(Results::class, ['survey' => $survey])
+            ->set('rowVar', "q:{$question->id}")
+            ->set('colVar', "m:{$multi->id}:{$book->id}")
+            ->assertViewHas('crosstab', fn ($crosstab) => $crosstab['column']['label'] === '2. Sumber info: Buku' && $crosstab['table'] === [[1, 0], [0, 1]]);
 
         $variables = collect((new SpssExporter)->variables($survey))->keyBy('name');
         $this->assertSame(['HT, DM', ''], $variables['komplikasi']['data']);
@@ -270,6 +283,10 @@ class AnalysisTest extends TestCase
             ->assertSet('corX', "s:{$scale->id}")
             ->assertSet('corY', "q:{$gender->id}")
             ->assertViewHas('correlation', fn ($correlation) => abs($correlation['test']['rho'] - (-0.891133)) < 0.00001);
+
+        // Kategori otomatis dari data: totalnya 8, 7, 5, 2, 3, 3 -> median 4, rata-rata 4,67, SD 2,42.
+        $scales->call('edit', $scale->id)->call('fillCategories', 'median')->assertSet('categoriesText', "Rendah | 2\nTinggi | 4");
+        $scales->call('fillCategories', 'sd')->assertSet('categoriesText', "Rendah | 2\nSedang | 2,24\nTinggi | 7,09")->call('cancelEdit');
 
         // Laporan Word memuat tabel-tabel yang sama.
         $docx = $this->get(route('surveys.report', $survey))->assertOk()->getFile()->getPathname();

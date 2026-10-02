@@ -22,6 +22,20 @@ class SurveyIndex extends Component
         return $this->redirectRoute('surveys.questions', $survey);
     }
 
+    public function rename(int $surveyId, string $name): void
+    {
+        $name = trim($name);
+
+        if ($name === '' || mb_strlen($name) > 255) {
+            $this->addError("rename.{$surveyId}", 'Nama survei wajib diisi, maksimal 255 karakter.');
+
+            return;
+        }
+
+        Survey::findOrFail($surveyId)->update(['name' => $name]);
+        $this->resetErrorBag("rename.{$surveyId}");
+    }
+
     public function delete(int $surveyId): void
     {
         $survey = Survey::findOrFail($surveyId);

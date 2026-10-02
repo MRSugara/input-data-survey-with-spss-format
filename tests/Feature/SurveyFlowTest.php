@@ -64,6 +64,17 @@ class SurveyFlowTest extends TestCase
             ->assertRedirect(route('surveys.questions', Survey::first()));
     }
 
+    public function test_survey_can_be_renamed(): void
+    {
+        $survey = Survey::create(['name' => 'Lama']);
+
+        Livewire::test(SurveyIndex::class)->call('rename', $survey->id, '  Kuesioner Baru ')->assertHasNoErrors()->assertSee('Kuesioner Baru');
+        $this->assertSame('Kuesioner Baru', $survey->fresh()->name);
+
+        Livewire::test(SurveyIndex::class)->call('rename', $survey->id, ' ')->assertHasErrors("rename.{$survey->id}");
+        $this->assertSame('Kuesioner Baru', $survey->fresh()->name);
+    }
+
     public function test_question_with_varying_options_and_other(): void
     {
         $survey = Survey::create(['name' => 'S']);

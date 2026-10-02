@@ -125,7 +125,8 @@ class Analyzer
     }
 
     /**
-     * Variabel kategorik yang bisa disilangkan: soal satu jawaban dan skala yang punya kategori.
+     * Variabel kategorik yang bisa disilangkan: soal satu jawaban, tiap opsi soal multi-jawaban
+     * (Ya/Tidak), dan skala yang punya kategori.
      *
      * @return Collection<string, array{label: string, categories: array<int, string>, of: \Closure}>
      */
@@ -144,7 +145,23 @@ class Analyzer
         }
 
         foreach ($data->questions as $question) {
-            if (! $question->isChoice() || $question->multiple) {
+            if (! $question->isChoice()) {
+                continue;
+            }
+
+            // Soal multi-jawaban: tiap opsi menjadi satu variabel Ya/Tidak.
+            if ($question->multiple) {
+                foreach ($question->options as $option) {
+                    $variables["m:{$question->id}:{$option->id}"] = [
+                        'label' => "{$question->position}. {$question->text}: {$option->label}",
+                        'item' => $question->scale_id !== null,
+                        'categories' => ['Ya', 'Tidak'],
+                        'of' => fn (Response $response) => $data->isBlank($response, $question)
+                            ? null
+                            : ($data->answers($response, $question)->contains('option_id', $option->id) ? 0 : 1),
+                    ];
+                }
+
                 continue;
             }
 

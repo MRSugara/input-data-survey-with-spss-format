@@ -69,6 +69,19 @@
             @error('categoriesText') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
             <p class="mt-1 text-xs text-stone-500">Satu kategori per baris: label, garis tegak, lalu skor total terendah yang masuk kategori itu.</p>
 
+            @if ($editingId)
+                <div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                    <span class="text-stone-500">Isi otomatis dari data:</span>
+                    <button type="button" wire:click="fillCategories('median')" class="rounded-md border border-stone-300 px-2 py-1 font-medium hover:bg-stone-50" title="Dua kategori: di bawah median dan mulai dari median">
+                        Median (2 kategori)
+                    </button>
+                    <button type="button" wire:click="fillCategories('sd')" class="rounded-md border border-stone-300 px-2 py-1 font-medium hover:bg-stone-50" title="Tiga kategori dengan batas rata-rata − SD dan rata-rata + SD">
+                        Rata-rata ± SD (3 kategori)
+                    </button>
+                </div>
+                <p class="mt-1 text-xs text-stone-500">Batasnya dihitung dari responden yang sudah terinput dan baru berlaku setelah disimpan. Pilih cara yang sesuai acuan penelitian.</p>
+            @endif
+
             <div class="mt-4 flex items-center gap-3">
                 <button type="submit" class="rounded-md bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800">
                     {{ $editingId ? 'Simpan perubahan' : 'Tambah skala' }}
