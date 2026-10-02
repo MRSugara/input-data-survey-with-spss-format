@@ -32,13 +32,13 @@ class SurveyIndex extends Component
             return;
         }
 
-        Survey::findOrFail($surveyId)->update(['name' => $name]);
+        $this->owned($surveyId)->update(['name' => $name]);
         $this->resetErrorBag("rename.{$surveyId}");
     }
 
     public function delete(int $surveyId): void
     {
-        $survey = Survey::findOrFail($surveyId);
+        $survey = $this->owned($surveyId);
 
         DB::transaction(function () use ($survey) {
             Answer::whereIn('response_id', $survey->responses()->select('id'))->delete();
@@ -46,10 +46,22 @@ class SurveyIndex extends Component
         });
     }
 
+    /**
+     * Mengganti nama dan menghapus hanya untuk pemilik.
+     */
+    private function owned(int $surveyId): Survey
+    {
+        return Survey::where('user_id', auth()->id())->findOrFail($surveyId);
+    }
+
     public function render()
     {
         return view('livewire.survey-index', [
-            'surveys' => Survey::withCount(['questions', 'respondents', 'responses'])->latest()->get(),
+            'surveys' => Survey::visibleTo(auth()->user())
+                ->with(['owner', 'members' => fn ($members) => $members->where('users.id', auth()->id())])
+                ->withCount(['questions', 'respondents', 'responses'])
+                ->latest()
+                ->get(),
         ])->title('Survei');
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Livewire\Concerns\GuardsSurvey;
 use App\Models\Answer;
 use App\Models\Respondent;
 use App\Models\RespondentField;
@@ -15,7 +16,9 @@ use Livewire\WithPagination;
 
 class RespondentManager extends Component
 {
-    use WithPagination;
+    use GuardsSurvey, WithPagination;
+
+    public const ABILITY = 'manage';
 
     /** Judul kolom yang dikenali sebagai nama, kode, dan nomor urut saat menempel tabel berjudul. */
     private const NAME_HEADERS = ['nama', 'nama pasien', 'nama responden', 'nama lengkap', 'name'];
@@ -59,6 +62,8 @@ class RespondentManager extends Component
      */
     public function import(): void
     {
+        $this->resetErrorBag();
+
         $lines = array_values(array_filter(
             array_map(fn ($line) => array_map('trim', explode("\t", $line)), preg_split('/\R/u', $this->bulkText)),
             fn (array $cells) => implode('', $cells) !== '',
@@ -194,6 +199,7 @@ class RespondentManager extends Component
 
     public function addField(): void
     {
+        $this->resetErrorBag();
         $name = trim($this->newField);
 
         if ($name === '' || mb_strlen($name) > 255) {
@@ -302,7 +308,7 @@ class RespondentManager extends Component
     public function render()
     {
         $respondents = $this->survey->respondents()
-            ->with('response')
+            ->with('response.enteredBy')
             ->when($this->search !== '', function ($query) {
                 $term = '%'.$this->search.'%';
                 $query->where(fn ($q) => $q->where('name', 'like', $term)->orWhere('code', 'like', $term)->orWhere('extra', 'like', $term));

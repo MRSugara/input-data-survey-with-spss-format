@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Response extends Model
 {
-    protected $fillable = ['survey_id', 'respondent_id'];
+    protected $fillable = ['survey_id', 'respondent_id', 'user_id'];
 
     public function survey(): BelongsTo
     {
@@ -18,6 +18,12 @@ class Response extends Model
     public function respondent(): BelongsTo
     {
         return $this->belongsTo(Respondent::class);
+    }
+
+    /** Akun yang terakhir menyimpan jawaban responden ini. */
+    public function enteredBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id');
     }
 
     public function answers(): HasMany

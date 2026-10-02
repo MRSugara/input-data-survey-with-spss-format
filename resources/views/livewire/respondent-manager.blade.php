@@ -120,7 +120,9 @@
                                     <td class="whitespace-nowrap px-4 py-2">
                                         @if ($respondent->response)
                                             <span class="text-teal-700">Terinput</span>
-                                            <span class="text-xs text-stone-400">{{ $respondent->response->updated_at->format('d/m H:i') }}</span>
+                                            <span class="text-xs text-stone-400">
+                                                {{ $respondent->response->updated_at->timezone('Asia/Jakarta')->format('d/m H:i') }}{{ $respondent->response->enteredBy ? ' · '.$respondent->response->enteredBy->name : '' }}
+                                            </span>
                                         @else
                                             <span class="text-stone-400">Belum</span>
                                         @endif

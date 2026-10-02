@@ -8,7 +8,22 @@ Dibangun dengan Laravel, Livewire, dan SQLite.
 Buka <http://127.0.0.1:8000>. Server dijalankan otomatis oleh macOS (lihat bagian Server),
 jadi tidak perlu perintah apa pun.
 
-Pertama kali dibuka, aplikasi meminta pembuatan akun. Sesudah itu semua halaman meminta login.
+Semua halaman meminta login. Akun dibuat lewat tautan "Buat akun" di halaman Masuk.
+
+## Akun dan tim
+
+Tiap akun hanya melihat survei miliknya dan survei yang dibagikan kepadanya. Pemilik
+menambahkan akun lain lewat tab **Tim** dengan salah satu peran:
+
+| Peran | Yang bisa dibuka |
+|---|---|
+| Pemilik | Semua tab, termasuk Tim; mengganti nama dan menghapus survei. |
+| Pengelola | Semua tab kecuali Tim. |
+| Penginput | Hanya layar Input. Tidak bisa melihat hasil atau mengunduh data. |
+
+Saat beberapa orang menginput survei yang sama, daftar nama menunjukkan responden yang
+sedang diisi orang lain, progres tim diperbarui tiap beberapa detik, dan jawaban yang
+sudah disimpan orang lain tidak tertimpa tanpa konfirmasi.
 
 ## Alur kerja
 
@@ -19,6 +34,7 @@ Pertama kali dibuka, aplikasi meminta pembuatan akun. Sesudah itu semua halaman 
 | Responden | Menempel daftar nama dari Excel; kolom tambahan dibuat dari judul kolomnya. |
 | Input | Mengisi jawaban dengan keyboard. |
 | Hasil | Rekap, skor skala, validitas, reliabilitas, tabel silang, korelasi, dan unduhan. |
+| Tim | Menambahkan akun lain sebagai penginput atau pengelola (hanya pemilik). |
 
 Tombol di layar Input: angka = pilih opsi, `+` = Lainnya, `0` = kosong, `Backspace` = soal
 sebelumnya, `Esc` dua kali = batal, `Ctrl+Z` di kolom nama = buka lagi responden terakhir.

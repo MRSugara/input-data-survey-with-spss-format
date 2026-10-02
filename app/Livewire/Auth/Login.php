@@ -18,7 +18,7 @@ class Login extends Component
     {
         // Belum ada akun sama sekali: arahkan ke pembuatan akun pertama.
         if (User::count() === 0) {
-            return $this->redirectRoute('setup');
+            return $this->redirectRoute('register');
         }
     }
 

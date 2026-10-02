@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Analysis\Analyzer;
 use App\Analysis\SurveyData;
+use App\Livewire\Concerns\GuardsSurvey;
 use App\Models\Question;
 use App\Models\Scale;
 use App\Models\Survey;
@@ -12,6 +13,10 @@ use Livewire\Component;
 
 class Results extends Component
 {
+    use GuardsSurvey;
+
+    public const ABILITY = 'manage';
+
     public Survey $survey;
 
     /** Variabel baris dan kolom tabel silang: "q:<id soal>" atau "s:<id skala>". */

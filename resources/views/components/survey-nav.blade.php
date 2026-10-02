@@ -1,13 +1,16 @@
 @props(['survey', 'active'])
 
 @php
-    $tabs = [
-        'questions' => 'Soal',
-        'scales' => 'Skala',
-        'respondents' => 'Responden',
+    // Tab yang tampil mengikuti peran: penginput hanya Input, pengelola semua kecuali Tim.
+    $user = auth()->user();
+    $tabs = array_filter([
+        'questions' => $survey->allows($user, 'manage') ? 'Soal' : null,
+        'scales' => $survey->allows($user, 'manage') ? 'Skala' : null,
+        'respondents' => $survey->allows($user, 'manage') ? 'Responden' : null,
         'entry' => 'Input',
-        'results' => 'Hasil',
-    ];
+        'results' => $survey->allows($user, 'manage') ? 'Hasil' : null,
+        'team' => $survey->allows($user, 'own') ? 'Tim' : null,
+    ]);
 @endphp
 
 <div class="mb-6">

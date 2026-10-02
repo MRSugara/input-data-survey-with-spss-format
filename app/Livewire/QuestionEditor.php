@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Livewire\Concerns\GuardsSurvey;
 use App\Models\Answer;
 use App\Models\Option;
 use App\Models\Question;
@@ -13,6 +14,10 @@ use Livewire\Component;
 
 class QuestionEditor extends Component
 {
+    use GuardsSurvey;
+
+    public const ABILITY = 'manage';
+
     public Survey $survey;
 
     public ?int $editingId = null;

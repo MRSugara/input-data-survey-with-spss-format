@@ -1,7 +1,11 @@
 <div class="mx-auto mt-10 max-w-sm">
-    <h1 class="text-xl font-semibold tracking-tight">Buat akun pertama</h1>
+    <h1 class="text-xl font-semibold tracking-tight">Buat akun</h1>
     <p class="mt-1 text-sm text-stone-500">
-        Aplikasi ini berisi data responden, jadi sekarang perlu login. Buat akun Anda di sini; halaman ini hanya muncul sekali.
+        @if ($first)
+            Ini akun pertama, jadi survei yang sudah ada akan menjadi miliknya.
+        @else
+            Tiap akun punya surveinya sendiri. Survei orang lain baru terlihat kalau pemiliknya menambahkan Anda ke timnya.
+        @endif
     </p>
 
     <form wire:submit="create" class="mt-5 rounded-lg border border-stone-200 bg-white p-4">
@@ -49,4 +53,8 @@
             Buat akun dan masuk
         </button>
     </form>
+
+    <p class="mt-3 text-center text-sm text-stone-500">
+        Sudah punya akun? <a href="{{ route('login') }}" class="font-medium text-teal-700 hover:underline">Masuk</a>
+    </p>
 </div>

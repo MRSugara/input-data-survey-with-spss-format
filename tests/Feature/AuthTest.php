@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Livewire\Auth\Login;
-use App\Livewire\Auth\Setup;
+use App\Livewire\Auth\Register;
 use App\Models\Survey;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -27,29 +27,44 @@ class AuthTest extends TestCase
         $this->get(route('surveys.spss', [$survey, 'sav']))->assertRedirect(route('login'));
     }
 
-    public function test_first_account_is_created_once_then_setup_closes(): void
+    public function test_registration_and_first_account_claims_existing_surveys(): void
     {
-        // Tanpa akun, halaman masuk mengarah ke pembuatan akun pertama.
-        $this->get(route('login'))->assertRedirect(route('setup'));
+        $orphan = Survey::create(['name' => 'Survei lama']);
+        $this->assertNull($orphan->user_id);
 
-        Livewire::test(Setup::class)
+        // Tanpa akun, halaman masuk mengarah ke pendaftaran.
+        $this->get(route('login'))->assertRedirect(route('register'));
+
+        Livewire::test(Register::class)
             ->set('name', 'Sela')->set('email', 'Sela@Example.com')->set('password', 'pendek')->set('password_confirmation', 'pendek')
             ->call('create')->assertHasErrors('password');
         $this->assertSame(0, User::count());
 
-        Livewire::test(Setup::class)
+        Livewire::test(Register::class)
             ->set('name', 'Sela')->set('email', 'Sela@Example.com')->set('password', 'rahasia-panjang')->set('password_confirmation', 'rahasia-panjang')
             ->call('create')->assertHasNoErrors()->assertRedirect(route('surveys.index'));
 
-        $this->assertAuthenticated();
-        $this->assertSame('sela@example.com', User::first()->email);
-        $this->assertNotSame('rahasia-panjang', User::first()->password);
+        $first = User::first();
+        $this->assertAuthenticatedAs($first);
+        $this->assertSame('sela@example.com', $first->email);
+        $this->assertNotSame('rahasia-panjang', $first->password);
+        $this->assertSame($first->id, $orphan->fresh()->user_id);
 
-        // Sudah ada akun: pembuatan akun tertutup, baik lewat halaman maupun lewat aksi langsung.
+        // Akun berikutnya bisa mendaftar, tetapi tidak mengambil survei siapa pun.
         auth()->logout();
-        $this->get(route('setup'))->assertRedirect(route('login'));
-        Livewire::test(Setup::class)->assertRedirect(route('login'));
-        $this->assertSame(1, User::count());
+        $this->get(route('register'))->assertOk();
+
+        Livewire::test(Register::class)
+            ->set('name', 'Lain')->set('email', 'sela@example.com')->set('password', 'rahasia-panjang')->set('password_confirmation', 'rahasia-panjang')
+            ->call('create')->assertHasErrors('email');
+
+        Livewire::test(Register::class)
+            ->set('name', 'Budi')->set('email', 'budi@example.com')->set('password', 'rahasia-panjang')->set('password_confirmation', 'rahasia-panjang')
+            ->call('create')->assertHasNoErrors();
+
+        $this->assertSame(2, User::count());
+        $this->assertSame($first->id, $orphan->fresh()->user_id);
+        $this->get(route('surveys.index'))->assertOk()->assertDontSee('Survei lama');
     }
 
     public function test_login_and_logout(): void

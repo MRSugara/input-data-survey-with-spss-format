@@ -19,7 +19,17 @@
         @forelse ($surveys as $survey)
             <div wire:key="survey-{{ $survey->id }}-{{ $survey->updated_at?->timestamp }}" x-data="{ renaming: false }" class="flex items-center justify-between gap-4 rounded-lg border border-stone-200 bg-white px-4 py-3">
                 <div class="min-w-0 flex-1">
-                    <a x-show="!renaming" href="{{ route('surveys.questions', $survey) }}" class="font-medium hover:text-teal-700">{{ $survey->name }}</a>
+                    @php
+                        $mine = $survey->user_id === auth()->id();
+                        $role = $mine ? 'owner' : $survey->members->first()?->pivot->role;
+                        $home = $role === 'entry' ? 'surveys.entry' : 'surveys.questions';
+                    @endphp
+                    <a x-show="!renaming" href="{{ route($home, $survey) }}" class="font-medium hover:text-teal-700">{{ $survey->name }}</a>
+                    @unless ($mine)
+                        <span class="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-xs text-sky-900">
+                            dibagikan oleh {{ $survey->owner?->name }} · {{ $role === 'manager' ? 'pengelola' : 'penginput' }}
+                        </span>
+                    @endunless
                     <input
                         x-show="renaming"
                         x-cloak
@@ -38,23 +48,25 @@
                 </div>
                 <div class="flex items-center gap-3 text-sm">
                     <a href="{{ route('surveys.entry', $survey) }}" class="rounded-md bg-teal-700 px-3 py-1.5 font-medium text-white hover:bg-teal-800">Input</a>
-                    <button
-                        type="button"
-                        x-on:click="renaming = !renaming; if (renaming) $nextTick(() => { $refs.name.focus(); $refs.name.select() })"
-                        class="text-stone-400 hover:text-teal-700"
-                        x-text="renaming ? 'Batal' : 'Ganti nama'"
-                    ></button>
-                    <button
-                        type="button"
-                        wire:click="delete({{ $survey->id }})"
-                        wire:confirm="Hapus survei &quot;{{ $survey->name }}&quot; beserta semua soal, responden, dan jawabannya?"
-                        class="text-stone-400 hover:text-red-600"
-                    >Hapus</button>
+                    @if ($mine)
+                        <button
+                            type="button"
+                            x-on:click="renaming = !renaming; if (renaming) $nextTick(() => { $refs.name.focus(); $refs.name.select() })"
+                            class="text-stone-400 hover:text-teal-700"
+                            x-text="renaming ? 'Batal' : 'Ganti nama'"
+                        ></button>
+                        <button
+                            type="button"
+                            wire:click="delete({{ $survey->id }})"
+                            wire:confirm="Hapus survei &quot;{{ $survey->name }}&quot; beserta semua soal, responden, dan jawabannya?"
+                            class="text-stone-400 hover:text-red-600"
+                        >Hapus</button>
+                    @endif
                 </div>
             </div>
         @empty
             <p class="rounded-lg border border-dashed border-stone-300 px-4 py-8 text-center text-sm text-stone-500">
-                Belum ada survei. Ketik nama di atas lalu tekan Enter.
+                Belum ada survei di akun ini. Ketik nama di atas lalu tekan Enter, atau minta pemilik survei menambahkan Anda ke timnya.
             </p>
         @endforelse
     </div>

@@ -28,4 +28,8 @@
             Masuk
         </button>
     </form>
+
+    <p class="mt-3 text-center text-sm text-stone-500">
+        Belum punya akun? <a href="{{ route('register') }}" class="font-medium text-teal-700 hover:underline">Buat akun</a>
+    </p>
 </div>

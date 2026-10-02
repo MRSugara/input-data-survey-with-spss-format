@@ -2,12 +2,14 @@
 
 namespace App\Livewire;
 
+use App\Livewire\Concerns\GuardsSurvey;
 use App\Models\Answer;
 use App\Models\Question;
 use App\Models\Respondent;
 use App\Models\Response;
 use App\Models\Survey;
 use App\Support\DatabaseBackup;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Renderless;
@@ -15,6 +17,13 @@ use Livewire\Component;
 
 class DataEntry extends Component
 {
+    use GuardsSurvey;
+
+    public const ABILITY = 'enter';
+
+    /** Lama tanda "sedang diisi" bertahan tanpa diperbarui. Layar memperbaruinya tiap beberapa detik. */
+    private const LOCK_SECONDS = 45;
+
     public Survey $survey;
 
     /** @var array<int, int>|null id kolom tambahan responden, dimuat sekali per permintaan */
@@ -74,9 +83,18 @@ class DataEntry extends Component
      * @param  array<int, array<string, mixed>>  $answers
      */
     #[Renderless]
-    public function save(int $respondentId, array $answers): array
+    public function save(int $respondentId, array $answers, bool $expectNew = false): array
     {
         $respondent = $this->survey->respondents()->findOrFail($respondentId);
+
+        // Input bersama: penginput mengira responden ini belum diisi, padahal sudah disimpan
+        // orang lain (atau tab lain) sejak ia membukanya. Jangan ditimpa diam-diam.
+        if ($expectNew && ($existing = $respondent->response()->with('enteredBy')->first())) {
+            return ['conflict' => [
+                'by' => $existing->enteredBy?->name ?? 'pengguna lain',
+                'at' => $existing->updated_at->timezone('Asia/Jakarta')->format('H:i'),
+            ]];
+        }
         $questions = $this->survey->questions()->with('options')->get()->keyBy('id');
         $given = collect($answers)->keyBy('q');
 
@@ -100,14 +118,78 @@ class DataEntry extends Component
 
             $response->answers()->delete();
             $response->answers()->createMany($rows->all());
-            $response->touch();
+            $response->forceFill(['user_id' => auth()->id()])->touch();
         });
+
+        $this->release($respondentId);
 
         // Cadangan otomatis menumpang pada penyimpanan: dijalankan sesudah respons terkirim,
         // paling sering sekali per jarak minimum, jadi input tidak ikut melambat.
         defer(fn () => DatabaseBackup::run())->name('cadangan-database');
 
         return ['done' => $this->survey->responses()->count()];
+    }
+
+    /**
+     * Tandai responden sedang diisi oleh pengguna ini, supaya penginput lain melihatnya.
+     * Tanda kedaluwarsa sendiri kalau tidak diperbarui (tab ditutup, koneksi putus).
+     */
+    #[Renderless]
+    public function claim(int $respondentId): void
+    {
+        $locks = $this->locks();
+        $locks[$respondentId] = ['user' => auth()->id(), 'name' => auth()->user()->name, 'until' => now()->addSeconds(self::LOCK_SECONDS)->getTimestamp()];
+
+        Cache::put($this->lockKey(), $locks, self::LOCK_SECONDS * 2);
+    }
+
+    #[Renderless]
+    public function release(int $respondentId): void
+    {
+        $locks = $this->locks();
+
+        if (($locks[$respondentId]['user'] ?? null) === auth()->id()) {
+            unset($locks[$respondentId]);
+            Cache::put($this->lockKey(), $locks, self::LOCK_SECONDS * 2);
+        }
+    }
+
+    /**
+     * Keadaan terkini untuk layar yang sedang terbuka: siapa saja yang sudah terinput,
+     * responden yang sedang diisi orang lain, dan responden yang baru ditambahkan.
+     *
+     * @return array{done: array<int, int>, locks: array<int, string>, respondents: array<int, array<string, mixed>>}
+     */
+    #[Renderless]
+    public function status(int $knownMaxId = 0, ?int $current = null): array
+    {
+        if ($current) {
+            $this->claim($current);
+        }
+
+        return [
+            'done' => $this->survey->responses()->pluck('respondent_id')->all(),
+            'locks' => collect($this->locks())
+                ->reject(fn (array $lock) => $lock['user'] === auth()->id())
+                ->map(fn (array $lock) => $lock['name'])
+                ->all(),
+            'respondents' => $this->survey->respondents()->where('id', '>', $knownMaxId)->get()
+                ->map(fn (Respondent $r) => $this->present($r, false))
+                ->all(),
+        ];
+    }
+
+    /**
+     * @return array<int, array{user: int, name: string, until: int}> tanda yang masih berlaku, per id responden
+     */
+    private function locks(): array
+    {
+        return array_filter(Cache::get($this->lockKey(), []), fn (array $lock) => $lock['until'] > now()->getTimestamp());
+    }
+
+    private function lockKey(): string
+    {
+        return "sedang-diisi:{$this->survey->id}";
     }
 
     /**
@@ -235,6 +317,7 @@ class DataEntry extends Component
         return view('livewire.data-entry', [
             'config' => [
                 'surveyId' => $this->survey->id,
+                'shared' => $this->survey->members()->exists(),
                 'pace' => $this->pace(),
                 'questions' => $questions->map(fn (Question $q) => [
                     'id' => $q->id,

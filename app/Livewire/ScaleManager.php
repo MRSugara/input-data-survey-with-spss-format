@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Analysis\Stats;
 use App\Analysis\SurveyData;
+use App\Livewire\Concerns\GuardsSurvey;
 use App\Models\Question;
 use App\Models\Scale;
 use App\Models\Survey;
@@ -18,6 +19,10 @@ use Livewire\Component;
  */
 class ScaleManager extends Component
 {
+    use GuardsSurvey;
+
+    public const ABILITY = 'manage';
+
     public Survey $survey;
 
     public ?int $editingId = null;

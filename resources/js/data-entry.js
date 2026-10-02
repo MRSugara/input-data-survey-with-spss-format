@@ -74,6 +74,11 @@ export default (config) => ({
     error: '',
     lastSaved: null,
 
+    // Input bersama: siapa sedang mengisi responden mana, diperbarui berkala dari server.
+    locks: {},
+    lockWarning: null,
+    expectNew: false,
+
     // Penyemangat: statistik kecepatan disimpan di browser ini saja, tidak di database.
     stats: { recent: [], best: null, day: '', today: 0, badges: [] },
     combo: 0,
@@ -90,6 +95,8 @@ export default (config) => ({
     init() {
         this.loadStats();
         setInterval(() => (this.now = Date.now()), 1000);
+        // Survei yang dibagikan disegarkan lebih sering, supaya progres tim terasa langsung.
+        setInterval(() => this.poll(), config.shared ? 6000 : 30000);
         this.restoreDraft();
 
         if (this.phase === 'name') {
@@ -227,6 +234,7 @@ export default (config) => ({
             });
         } else if (event.key === 'Escape') {
             this.open = false;
+            this.lockWarning = null;
         } else if (event.key === 'Enter') {
             // Tanpa ini Enter yang sama ikut terbaca sebagai jawaban soal pertama.
             event.preventDefault();
@@ -248,9 +256,42 @@ export default (config) => ({
         }
     },
 
+    // Ambil keadaan terbaru: yang sudah terinput, yang sedang diisi orang lain, dan responden baru.
+    async poll() {
+        if (document.hidden || this.saving) return;
+
+        try {
+            const maxId = this.respondents.reduce((max, r) => Math.max(max, r.id), 0);
+            const status = await this.$wire.status(maxId, this.phase === 'answers' ? this.respondent?.id ?? null : null);
+            const done = new Set(status.done);
+
+            for (const respondent of status.respondents) {
+                if (!this.respondents.some((r) => r.id === respondent.id)) {
+                    this.respondents.push({ ...respondent, _name: normalize(respondent.name), _code: normalize(respondent.code), _info: normalize(respondent.info) });
+                }
+            }
+
+            for (const respondent of this.respondents) {
+                respondent.done = done.has(respondent.id);
+            }
+
+            this.locks = status.locks ?? {};
+        } catch (e) {
+            // Koneksi sempat putus; coba lagi pada putaran berikutnya.
+        }
+    },
+
     async pick(respondent, startAt = 0) {
         if (this.questions.length === 0 || this.saving) return;
 
+        // Sedang diisi orang lain: minta Enter sekali lagi sebelum benar-benar dibuka.
+        if (this.locks[respondent.id] && this.lockWarning !== respondent.id) {
+            this.lockWarning = respondent.id;
+
+            return;
+        }
+
+        this.lockWarning = null;
         this.error = '';
         let answers = this.questions.map(() => null);
 
@@ -292,6 +333,9 @@ export default (config) => ({
         this.open = false;
         this.startedAt = respondent.done ? null : Date.now();
         this.now = Date.now();
+        // Dicatat saat dibuka: kalau ternyata sudah ada yang menyimpan lebih dulu, server menolak menimpanya.
+        this.expectNew = !respondent.done;
+        this.$wire.claim(respondent.id).catch(() => {});
         this.combo = 0;
         this.flawless = true;
         this.$refs.name?.blur();
@@ -658,11 +702,21 @@ export default (config) => ({
             };
         });
 
+        let result;
+
         try {
-            await this.$wire.save(this.respondent.id, payload);
+            result = await this.$wire.save(this.respondent.id, payload, this.expectNew);
         } catch (e) {
             this.saving = false;
             this.error = 'Gagal menyimpan. Periksa koneksi, lalu tekan Enter untuk mencoba lagi.';
+
+            return;
+        }
+
+        if (result?.conflict) {
+            this.saving = false;
+            this.expectNew = false;
+            this.error = `Responden ini sudah diinput oleh ${result.conflict.by} pukul ${result.conflict.at}. Tekan Enter untuk menimpanya dengan jawaban Anda, atau Esc dua kali untuk batal.`;
 
             return;
         }
@@ -686,7 +740,7 @@ export default (config) => ({
         respondent.done = true;
         this.lastSaved = respondent;
         this.saving = false;
-        this.reset();
+        this.reset(false);
         this.celebrate(respondent, wasNew, before, seconds);
     },
 
@@ -825,8 +879,13 @@ export default (config) => ({
         }
     },
 
-    reset() {
+    reset(release = true) {
+        // Batal mengisi: lepaskan tanda "sedang diisi". Sesudah menyimpan, server yang melepasnya.
+        if (release && this.respondent) this.$wire.release(this.respondent.id).catch(() => {});
+
         this.phase = 'name';
+        this.error = '';
+        this.lockWarning = null;
         this.respondent = null;
         this.answers = [];
         this.current = 0;

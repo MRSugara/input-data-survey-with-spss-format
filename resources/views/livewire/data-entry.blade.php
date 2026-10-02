@@ -187,6 +187,11 @@
                     </p>
                 </div>
 
+                <p class="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900" x-show="lockWarning" role="alert">
+                    Responden ini sedang diisi oleh <span class="font-medium" x-text="locks[lockWarning]"></span>.
+                    Tekan Enter sekali lagi kalau tetap ingin membukanya, atau pilih responden lain.
+                </p>
+
                 <label for="respondent-search" class="mt-3 block text-sm font-medium text-stone-700">Nama responden</label>
 
                 {{-- Select dengan pencarian: daftar terbuka saat kolom difokus, menyaring saat diketik. --}}
@@ -203,7 +208,7 @@
                         x-model="query"
                         x-on:focus="open = true"
                         x-on:click="open = true"
-                        x-on:input="open = true; highlight = 0; browsing = false"
+                        x-on:input="open = true; highlight = 0; browsing = false; lockWarning = null"
                         x-on:keydown="onNameKey($event)"
                         autocomplete="off"
                         placeholder="Pilih atau ketik nama / No. RM"
@@ -240,6 +245,7 @@
                                         <span :class="item.done ? 'text-stone-400' : ''" x-text="item.name"></span>
                                         <span class="ml-1 text-xs text-stone-400" x-show="item.info" x-text="item.info"></span>
                                     </span>
+                                    <span class="shrink-0 text-xs text-amber-700" x-show="locks[item.id] && !item.done">sedang diisi <span x-text="locks[item.id]"></span></span>
                                     <span class="shrink-0 text-xs text-teal-700" x-show="item.done">sudah terinput</span>
                                 </li>
                             </template>
