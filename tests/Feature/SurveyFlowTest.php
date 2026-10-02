@@ -10,6 +10,7 @@ use App\Livewire\SurveyIndex;
 use App\Models\Answer;
 use App\Models\Question;
 use App\Models\Survey;
+use App\Models\User;
 use App\Spss\SpssExporter;
 use Database\Seeders\TbSurveySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -23,6 +24,13 @@ use Tests\TestCase;
 class SurveyFlowTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->actingAs(User::factory()->create());
+    }
 
     private function survey(): Survey
     {

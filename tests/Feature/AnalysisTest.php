@@ -10,6 +10,7 @@ use App\Livewire\Results;
 use App\Livewire\ScaleManager;
 use App\Models\Answer;
 use App\Models\Survey;
+use App\Models\User;
 use App\Spss\SpssExporter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -18,6 +19,13 @@ use Tests\TestCase;
 class AnalysisTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->actingAs(User::factory()->create());
+    }
 
     public function test_statistics_match_known_values(): void
     {

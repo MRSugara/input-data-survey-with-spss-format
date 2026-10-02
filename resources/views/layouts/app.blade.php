@@ -12,7 +12,16 @@
             <a href="{{ route('surveys.index') }}" class="text-sm font-semibold tracking-tight">
                 Input Data Cepat
             </a>
-            <a href="{{ route('surveys.index') }}" class="text-sm text-stone-500 hover:text-stone-900">Semua survei</a>
+            @auth
+                <div class="flex items-center gap-4 text-sm text-stone-500">
+                    <a href="{{ route('surveys.index') }}" class="hover:text-stone-900">Semua survei</a>
+                    <form method="POST" action="{{ route('logout') }}" class="flex items-center gap-2">
+                        @csrf
+                        <span class="text-stone-400">{{ auth()->user()->name }}</span>
+                        <button type="submit" class="hover:text-stone-900">Keluar</button>
+                    </form>
+                </div>
+            @endauth
         </div>
     </header>
 
