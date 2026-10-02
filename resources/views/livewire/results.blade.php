@@ -8,6 +8,13 @@
         </p>
         @if ($responses > 0)
             <div class="flex shrink-0 gap-2">
+                <a
+                    href="{{ route('surveys.report', $survey) }}"
+                    title="Tabel karakteristik, skor skala, validitas, korelasi, dan tabel silang dalam satu file Word"
+                    class="rounded-md border border-stone-300 bg-white px-4 py-2 text-sm font-medium hover:bg-stone-50"
+                >
+                    Unduh laporan Word
+                </a>
                 <a href="{{ route('surveys.export', $survey) }}" class="rounded-md border border-stone-300 bg-white px-4 py-2 text-sm font-medium hover:bg-stone-50">
                     Unduh Excel
                 </a>
@@ -156,6 +163,46 @@
 
                         @if ($item['missing'] > 0)
                             <p class="mt-2 text-xs text-stone-500">{{ $item['missing'] }} responden tidak dihitung karena ada butir yang kosong atau tanpa skor.</p>
+                        @endif
+
+                        @if ($item['rTable'] !== null)
+                            @php $invalid = collect($item['validity'])->where('valid', false)->count(); @endphp
+                            <details class="mt-3 border-t border-stone-100 pt-2">
+                                <summary class="cursor-pointer text-sm font-medium text-teal-700">
+                                    Uji validitas butir:
+                                    {{ $invalid === 0 ? 'semua '.count($item['validity']).' butir valid' : $invalid.' dari '.count($item['validity']).' butir tidak valid' }}
+                                </summary>
+                                <table class="mt-2 w-full text-sm">
+                                    <thead>
+                                        <tr class="border-b border-stone-200 text-xs text-stone-500">
+                                            <th class="py-1.5 pr-2 text-left font-medium">Butir</th>
+                                            <th class="px-2 py-1.5 text-right font-medium">r hitung</th>
+                                            <th class="px-2 py-1.5 text-left font-medium">Keterangan</th>
+                                            <th class="py-1.5 pl-2 text-right font-medium" title="Cronbach's alpha skala kalau butir ini dibuang">Alpha tanpa butir</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-stone-100">
+                                        @foreach ($item['validity'] as $row)
+                                            <tr>
+                                                <td class="py-1.5 pr-2" title="{{ $row['question']->text }}">
+                                                    <span class="text-stone-400">{{ $row['question']->position }}.</span>
+                                                    {{ \Illuminate\Support\Str::limit($row['question']->text, 38) }}
+                                                </td>
+                                                <td class="px-2 py-1.5 text-right tabular-nums">{{ $fixed($row['r'], 3) }}</td>
+                                                <td class="px-2 py-1.5 {{ $row['valid'] ? 'text-teal-700' : 'text-amber-700' }}">{{ $row['valid'] ? 'Valid' : 'Tidak valid' }}</td>
+                                                <td class="py-1.5 pl-2 text-right tabular-nums {{ $row['alphaWithout'] !== null && $item['alpha'] !== null && $row['alphaWithout'] > $item['alpha'] + 0.0005 ? 'font-medium text-amber-700' : '' }}">
+                                                    {{ $row['alphaWithout'] === null ? '–' : $fixed($row['alphaWithout'], 3) }}
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                                <p class="mt-2 text-xs text-stone-500">
+                                    Butir valid kalau r hitung (korelasi Pearson butir dengan skor total) lebih besar dari
+                                    r tabel = {{ $fixed($item['rTable'], 3) }} (n = {{ $item['stats']['n'] }}, taraf 5%, dua sisi).
+                                    Alpha yang ditandai berarti reliabilitas skala naik kalau butir itu dibuang.
+                                </p>
+                            </details>
                         @endif
                     @endif
                 </div>

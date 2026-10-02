@@ -11,6 +11,7 @@
         "laravel/tinker": "^3.0",
         "livewire/livewire": "^4.4",
         "openspout/openspout": "^5.3",
+        "phpoffice/phpword": "^1.4",
         "tiamo/spss": "^2.2"
     },
     "require-dev": {

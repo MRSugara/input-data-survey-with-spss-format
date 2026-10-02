@@ -50,6 +50,13 @@ class AnalysisTest extends TestCase
         $this->assertNull(Stats::spearman([1, 2, 3], [5, 5, 5]));
         $this->assertEqualsWithDelta(0.05, Stats::tTestP(2.228, 10), 0.0001);
 
+        // r tabel yang lazim dipakai: n = 30 -> 0,361; n = 67 -> 0,240 (taraf 5%, dua sisi).
+        $this->assertEqualsWithDelta(0.361, Stats::rCritical(30), 0.0005);
+        $this->assertEqualsWithDelta(0.2404, Stats::rCritical(67), 0.0005);
+        $pearson = Stats::pearson([1, 2, 3, 4, 5], [2, 1, 4, 3, 5]);
+        $this->assertEqualsWithDelta(0.8, $pearson['r'], 0.000001);
+        $this->assertEqualsWithDelta(0.10409, $pearson['p'], 0.00001);
+
         $this->assertEqualsWithDelta(1.0, Stats::cronbachAlpha([[1, 2, 3], [2, 3, 4], [3, 4, 5]]), 0.000001);
         $this->assertEqualsWithDelta(0.8889, Stats::cronbachAlpha([[1, 1], [2, 3], [3, 2], [4, 4]]), 0.0001);
         $this->assertNull(Stats::cronbachAlpha([[1, 2]]));
@@ -164,7 +171,7 @@ class AnalysisTest extends TestCase
 
     public function test_scales_scores_categories_and_crosstab(): void
     {
-        $survey = Survey::create(['name' => 'S']);
+        $survey = Survey::create(['name' => 'Survei <uji> & lainnya']);
         $editor = Livewire::test(QuestionEditor::class, ['survey' => $survey]);
 
         $editor->set('text', 'Jenis kelamin')->set('optionsText', "Laki-laki\nPerempuan")->call('save');
@@ -218,8 +225,12 @@ class AnalysisTest extends TestCase
                 return $scale['stats']['n'] === 6
                     && abs($scale['stats']['mean'] - 28 / 6) < 0.0001
                     && $scale['alpha'] > 0.9
-                    && $scale['categories']->pluck('total')->all() === [4, 2];
+                    && $scale['categories']->pluck('total')->all() === [4, 2]
+                    && count($scale['validity']) === 3
+                    && abs($scale['rTable'] - 0.8114) < 0.0005
+                    && collect($scale['validity'])->every(fn ($row) => $row['r'] > 0.5 && $row['alphaWithout'] !== null);
             })
+            ->assertSee('Uji validitas butir')
             ->assertSee("Cronbach's alpha", false);
 
         $results->set('rowVar', "q:{$gender->id}")->set('colVar', "s:{$scale->id}")
@@ -259,6 +270,21 @@ class AnalysisTest extends TestCase
             ->assertSet('corX', "s:{$scale->id}")
             ->assertSet('corY', "q:{$gender->id}")
             ->assertViewHas('correlation', fn ($correlation) => abs($correlation['test']['rho'] - (-0.891133)) < 0.00001);
+
+        // Laporan Word memuat tabel-tabel yang sama.
+        $docx = $this->get(route('surveys.report', $survey))->assertOk()->getFile()->getPathname();
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($docx));
+        $xml = $zip->getFromName('word/document.xml');
+        $zip->close();
+
+        // Label seperti "<20" harus ter-escape; berkas yang XML-nya rusak tidak bisa dibuka Word.
+        $this->assertNotFalse(simplexml_load_string($xml));
+        $text = html_entity_decode(strip_tags(str_replace('</w:p>', "\n", $xml)));
+
+        foreach (['Survei <uji> & lainnya', 'Tabel 1. Karakteristik responden (n = 6)', 'Gambaran skor skala', 'Distribusi kategori Sikap', 'Uji validitas dan reliabilitas Sikap', 'Korelasi Spearman dengan skor Sikap', 'Jenis kelamin menurut Kategori Sikap', 'Chi-square = 3,000; df = 1'] as $expected) {
+            $this->assertStringContainsString($expected, $text);
+        }
 
         $this->get(route('surveys.scales', $survey))->assertOk()->assertSee('Sikap');
         $this->get(route('surveys.spss', [$survey, 'xlsx']))->assertOk();

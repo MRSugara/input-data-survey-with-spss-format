@@ -142,6 +142,63 @@ class Stats
     }
 
     /**
+     * Korelasi Pearson dengan nilai p dua sisi (uji t, df = n - 2).
+     *
+     * @param  array<int, float|int>  $x
+     * @param  array<int, float|int>  $y
+     * @return array{r: float, p: float, n: int}|null
+     */
+    public static function pearson(array $x, array $y): ?array
+    {
+        $n = count($x);
+
+        if ($n < 3 || $n !== count($y)) {
+            return null;
+        }
+
+        $mx = array_sum($x) / $n;
+        $my = array_sum($y) / $n;
+        $sxy = $sxx = $syy = 0.0;
+
+        foreach ($x as $i => $value) {
+            $sxy += ($value - $mx) * ($y[$i] - $my);
+            $sxx += ($value - $mx) ** 2;
+            $syy += ($y[$i] - $my) ** 2;
+        }
+
+        if ($sxx == 0.0 || $syy == 0.0) {
+            return null;
+        }
+
+        $r = max(-1.0, min(1.0, $sxy / sqrt($sxx * $syy)));
+        $p = abs($r) >= 1.0 ? 0.0 : self::tTestP($r * sqrt(($n - 2) / (1 - $r ** 2)), $n - 2);
+
+        return ['r' => $r, 'p' => $p, 'n' => $n];
+    }
+
+    /**
+     * r tabel: nilai r terkecil yang bermakna pada taraf alpha dua sisi untuk n responden
+     * (df = n - 2). Dicari dari t kritis lewat bagi dua, lalu r = t / sqrt(df + t²).
+     */
+    public static function rCritical(int $n, float $alpha = 0.05): ?float
+    {
+        $df = $n - 2;
+
+        if ($df < 1) {
+            return null;
+        }
+
+        [$low, $high] = [0.0, 1000.0];
+
+        for ($i = 0; $i < 200; $i++) {
+            $t = ($low + $high) / 2;
+            self::tTestP($t, $df) > $alpha ? $low = $t : $high = $t;
+        }
+
+        return $t / sqrt($df + $t ** 2);
+    }
+
+    /**
      * Korelasi peringkat Spearman. Nilai kembar diberi peringkat rata-rata, lalu dihitung
      * korelasi Pearson atas peringkatnya; p dua sisi dari pendekatan t dengan df = n - 2,
      * sama seperti keluaran SPSS.
