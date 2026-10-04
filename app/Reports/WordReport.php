@@ -51,18 +51,28 @@ class WordReport
             ['alignment' => Jc::CENTER, 'spaceAfter' => 240],
         );
 
-        $this->characteristics($data, $analyzer);
-
+        // Urutan mengikuti rencana analisis yang lazim di Bab IV: univariat (distribusi frekuensi
+        // dan persentase), lalu bivariat (uji hipotesis). Yang di luar rencana itu dipisah di akhir.
         $scales = $data->scales->map(fn (Scale $scale) => $analyzer->scaleSummary($data, $scale));
+        $hasHypotheses = $data->survey->hypotheses()->exists();
 
-        if ($scales->isNotEmpty()) {
-            $this->scaleDescriptives($scales);
-            $scales->each(fn (array $summary) => $this->scaleCategories($summary));
+        $this->heading('A. Analisis univariat');
+        $this->characteristics($data, $analyzer);
+        $scales->each(fn (array $summary) => $this->scaleCategories($summary));
+
+        if ($hasHypotheses) {
+            $this->heading('B. Analisis bivariat');
+            $this->hypotheses($data, $analyzer);
         }
 
-        $this->hypotheses($data, $analyzer);
-
         if ($scales->isNotEmpty()) {
+            $this->heading(($hasHypotheses ? 'C' : 'B').'. Analisis tambahan');
+            $this->section->addText(
+                'Tabel berikut tidak termasuk rencana analisis utama; gunakan sebagai pelengkap atau bahan pembahasan.',
+                ['size' => 10, 'italic' => true, 'color' => '555555'],
+                ['spaceAfter' => 60],
+            );
+            $this->scaleDescriptives($scales);
             $scales->each(fn (array $summary) => $this->validity($summary));
             $this->correlations($data, $analyzer);
             $this->crosstabs($data, $analyzer);
@@ -391,6 +401,11 @@ class WordReport
             [$text, $font] = is_array($cell) ? $cell : [$cell, []];
             $table->addCell()->addText($text, $font + ['size' => 10], ['alignment' => $i === 0 ? Jc::START : Jc::CENTER, 'spaceAfter' => 0]);
         }
+    }
+
+    private function heading(string $text): void
+    {
+        $this->section->addText($text, ['bold' => true, 'size' => 12], ['spaceBefore' => 360, 'spaceAfter' => 60, 'keepNext' => true]);
     }
 
     private function note(string $text): void

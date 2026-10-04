@@ -26,6 +26,24 @@ class TbSurveyProfile
     private const ORDINAL = [1, 3, 5];
 
     /**
+     * Kode usia dicocokkan lewat label, bukan urutan opsi, karena opsi "<20" ditambahkan
+     * belakangan dan tidak selalu ada.
+     */
+    private static function ageCode(string $label): ?int
+    {
+        $label = str_replace([' ', '≥', 'tahun'], ['', '>', ''], mb_strtolower($label));
+
+        return match (true) {
+            str_starts_with($label, '<20') => 0,
+            str_starts_with($label, '20-59') => 1,
+            str_starts_with($label, '60-74') => 2,
+            str_starts_with($label, '75-89') => 3,
+            str_starts_with($label, '>90'), str_starts_with($label, '>=90') => 4,
+            default => null,
+        };
+    }
+
+    /**
      * Profil hanya dipakai kalau susunan soalnya masih seperti kuesioner aslinya.
      *
      * @param  Collection<int, Question>  $questions
@@ -65,7 +83,30 @@ class TbSurveyProfile
                 'codes' => [1, 0],
             ],
             $position === 33 => ['name' => 'mmas8', 'label' => 'MMAS8. '.$question->text, 'measure' => 'ordinal'],
-            $position === 8 => ['name' => 'info', 'label' => self::LABELS[8], 'options' => ['buku', 'internet', 'jurnal', 'petugas']],
+            $position === 8 => [
+                'name' => 'info',
+                'label' => self::LABELS[8],
+                'options' => ['buku', 'internet', 'jurnal', 'petugas'],
+                // Bab IV: SITB1-SITB5 sebagai satu variabel; responden yang mencentang lebih
+                // dari satu sumber diberi sumber bernomor terkecil.
+                'single' => ['name' => 'sitb', 'label' => 'Sumber informasi TB (SITB; bila lebih dari satu, pilihan pertama)'],
+            ],
+            // Bab IV: U1 = 20-59, U2 = 60-74, lalu 75-89 dan >= 90 (kode U4/U5 di naskah dianggap
+            // salah ketik U3/U4). Kelompok < 20 tahun tidak ada di Bab IV, jadi diberi kode 0
+            // supaya urutan ordinalnya tetap benar.
+            $position === 1 => [
+                'name' => 'usia',
+                'label' => self::LABELS[1],
+                'codes' => $question->options->map(fn ($option) => self::ageCode($option->label))->all(),
+                'values' => [
+                    0 => '< 20 tahun (tidak tercantum di Bab IV)',
+                    1 => 'Usia dewasa (20-59 tahun)',
+                    2 => 'Usia pra-lansia (60-74 tahun)',
+                    3 => 'Usia lansia (75-89 tahun)',
+                    4 => 'Usia sangat tua (>= 90 tahun)',
+                ],
+                'measure' => 'ordinal',
+            ],
             $position === 9 => ['name' => 'obat', 'label' => self::LABELS[9], 'options' => ['rifampisin', 'isoniazid', 'pirazinamid', 'etambutol']],
             default => [
                 'name' => self::NAMES[$position],

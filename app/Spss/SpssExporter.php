@@ -55,7 +55,17 @@ class SpssExporter
             });
         }
 
-        return $this->uniqueNames([...$variables, ...$this->scaleVariables($data, $profile)]);
+        $variables = [...$variables, ...$this->scaleVariables($data, $profile)];
+
+        // Bab IV skripsi TB menyatakan seluruh data berskala ordinal; tanda skala ukur di SPSS
+        // mengikutinya. Ini hanya label di SPSS, tidak mengubah nilai maupun hasil uji.
+        if ($profile) {
+            $variables = array_map(fn (array $variable) => $variable['type'] === 'number' && $variable['name'] !== 'no'
+                ? array_merge($variable, ['measure' => 'ordinal'])
+                : $variable, $variables);
+        }
+
+        return $this->uniqueNames($variables);
     }
 
     /**
@@ -264,7 +274,7 @@ class SpssExporter
         $codeOf = $question->options->pluck('id')->combine(array_slice($codes, 0, $question->options->count()));
         $otherCode = $question->options->count() + 1;
 
-        $values = $question->options->mapWithKeys(fn ($option) => [$codeOf[$option->id] => $option->label])->all();
+        $values = $spec['values'] ?? $question->options->mapWithKeys(fn ($option) => [$codeOf[$option->id] => $option->label])->all();
         $texts = $answers->map(fn ($given) => trim((string) $given->firstWhere('is_other', true)?->other_text));
 
         $data = $answers->map(function ($given) use ($codeOf, $otherCode) {
@@ -321,14 +331,40 @@ class SpssExporter
         $blank = $answers->map(fn ($given) => $given->whereNotNull('option_id')->isEmpty() && ! $given->contains('is_other', true));
         $flag = fn (callable $chosen) => $answers->map(fn ($given, $i) => $blank[$i] ? null : (int) $chosen($given))->all();
 
-        $variables = $question->options->values()->map(fn ($option, $i) => [
+        // Satu variabel ringkas untuk soal multi-jawaban (mis. SITB di Bab IV): opsi bernomor
+        // terkecil yang dicentang, "Lainnya" sesudah opsi terakhir.
+        $summary = [];
+
+        if ($single = $spec['single'] ?? null) {
+            $order = $question->options->pluck('id')->values()->flip();
+            $otherCode = $question->options->count() + 1;
+            $summary[] = [
+                'name' => $single['name'],
+                'label' => $single['label'],
+                'type' => 'number',
+                'measure' => 'nominal',
+                'values' => $question->options->values()->mapWithKeys(fn ($option, $i) => [$i + 1 => $option->label])->all()
+                    + ($question->has_other ? [$otherCode => 'Lainnya'] : []),
+                'data' => $answers->map(function ($given, $i) use ($blank, $order, $otherCode) {
+                    if ($blank[$i]) {
+                        return null;
+                    }
+
+                    $positions = $given->pluck('option_id')->filter()->map(fn ($id) => $order[$id] + 1);
+
+                    return $positions->isEmpty() ? $otherCode : $positions->min();
+                })->all(),
+            ];
+        }
+
+        $variables = [...$summary, ...$question->options->values()->map(fn ($option, $i) => [
             'name' => $name.'_'.($spec['options'][$i] ?? $i + 1),
             'label' => $label.': '.$option->label,
             'type' => 'number',
             'measure' => 'nominal',
             'values' => $yesNo,
             'data' => $flag(fn ($given) => $given->contains('option_id', $option->id)),
-        ])->all();
+        ])->all()];
 
         if ($question->has_other) {
             $variables[] = ['name' => $name.'_lain', 'label' => $label.': Lainnya', 'type' => 'number', 'measure' => 'nominal', 'values' => $yesNo, 'data' => $flag(fn ($given) => $given->contains('is_other', true))];

@@ -427,6 +427,20 @@ class SurveyFlowTest extends TestCase
         $this->assertEquals(1, $row['hl1_skor']);          // Setuju dihitung "mudah" = 1
         $this->assertEquals(16, $row['hl_total']);
         $this->assertSame(3, $row['hl_kategori']);         // 13-16 = tinggi
+        // Usia mengikuti Bab IV lewat labelnya: pilihan ke-2 di kuesioner ini adalah 60-74 = 2,
+        // dan "<20" (kalau ada) = 0.
+        $variables = collect((new SpssExporter)->variables($survey))->keyBy('name');
+        $this->assertSame(2, $row['usia']);
+        $this->assertSame('Usia dewasa (20-59 tahun)', $variables['usia']['values'][1]);
+        $this->assertSame(0, array_key_first($variables['usia']['values']));
+
+        // SITB tunggal: hanya "Petugas kesehatan" yang dicentang -> kode 4.
+        $this->assertSame(4, $row['sitb']);
+        $this->assertSame('Petugas kesehatan', $variables['sitb']['values'][4]);
+
+        // Bab IV: semua data berskala ordinal (penanda skala ukur di SPSS).
+        $this->assertSame(['ordinal'], $variables->where('type', 'number')->except('no')->pluck('measure')->unique()->values()->all());
+
         // Riwayat putus obat mengikuti kode Bab IV (RPO1 = Ya, RPO2 = Tidak); opsi centang tetap 1/0.
         $this->assertSame([2, 1, 1], [$row['riwayat_putus'], $row['info_petugas'], $row['obat_pirazinamid']]);
         $this->assertSame([0, 0, 1, 0, 1, 0, 0, 2], [$row['mmas1'], $row['mmas2'], $row['mmas3'], $row['mmas4'], $row['mmas5'], $row['mmas6'], $row['mmas7'], $row['mmas8']]);
