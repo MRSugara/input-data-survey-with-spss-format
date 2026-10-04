@@ -442,7 +442,10 @@ class SurveyFlowTest extends TestCase
         $this->assertSame(['ordinal'], $variables->where('type', 'number')->except('no')->pluck('measure')->unique()->values()->all());
 
         // Riwayat putus obat mengikuti kode Bab IV (RPO1 = Ya, RPO2 = Tidak); opsi centang tetap 1/0.
-        $this->assertSame([2, 1, 1], [$row['riwayat_putus'], $row['info_petugas'], $row['obat_pirazinamid']]);
+        $this->assertSame([2, 1], [$row['riwayat_putus'], $row['obat_pirazinamid']]);
+
+        // Sumber informasi hanya sebagai SITB, tanpa variabel 0/1 per sumber.
+        $this->assertSame([], array_values(array_filter(array_keys($row->all()), fn ($name) => str_starts_with($name, 'info_'))));
         $this->assertSame([0, 0, 1, 0, 1, 0, 0, 2], [$row['mmas1'], $row['mmas2'], $row['mmas3'], $row['mmas4'], $row['mmas5'], $row['mmas6'], $row['mmas7'], $row['mmas8']]);
         $this->assertEquals(0, $row['mmas3_skor']);        // Ya pada butir 3 = tidak patuh
         $this->assertEquals(1, $row['mmas5_skor']);        // Ya pada butir 5 = patuh

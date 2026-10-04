@@ -89,7 +89,7 @@ class TbSurveyProfile
                 'options' => ['buku', 'internet', 'jurnal', 'petugas'],
                 // Bab IV: SITB1-SITB5 sebagai satu variabel; responden yang mencentang lebih
                 // dari satu sumber diberi sumber bernomor terkecil.
-                'single' => ['name' => 'sitb', 'label' => 'Sumber informasi TB (SITB; bila lebih dari satu, pilihan pertama)'],
+                'single' => ['name' => 'sitb', 'label' => 'Sumber informasi TB (SITB; bila lebih dari satu, pilihan pertama)', 'only' => true],
             ],
             // Bab IV: U1 = 20-59, U2 = 60-74, lalu 75-89 dan >= 90 (kode U4/U5 di naskah dianggap
             // salah ketik U3/U4). Kelompok < 20 tahun tidak ada di Bab IV, jadi diberi kode 0

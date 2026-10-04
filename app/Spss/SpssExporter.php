@@ -357,6 +357,11 @@ class SpssExporter
             ];
         }
 
+        // Cukup variabel ringkasnya saja kalau profil memintanya (SITB di Bab IV).
+        if ($summary && ($single['only'] ?? false)) {
+            return $summary;
+        }
+
         $variables = [...$summary, ...$question->options->values()->map(fn ($option, $i) => [
             'name' => $name.'_'.($spec['options'][$i] ?? $i + 1),
             'label' => $label.': '.$option->label,
