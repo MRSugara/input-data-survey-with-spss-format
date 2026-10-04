@@ -108,6 +108,9 @@ class TbSurveyProfile
                 'measure' => 'ordinal',
             ],
             $position === 9 => ['name' => 'obat', 'label' => self::LABELS[9], 'options' => ['rifampisin', 'isoniazid', 'pirazinamid', 'etambutol']],
+            // Isian "Lainnya" pekerjaan hanya sebagai kode angka (pekerjaan_rinci), tanpa kolom teks,
+            // supaya semua kolom bisa dihitung.
+            $position === 4 => ['name' => 'pekerjaan', 'label' => self::LABELS[4], 'otherText' => false],
             default => [
                 'name' => self::NAMES[$position],
                 'label' => self::LABELS[$position],

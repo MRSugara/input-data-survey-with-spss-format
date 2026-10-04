@@ -305,7 +305,8 @@ class SpssExporter
 
         return [
             $main,
-            ['name' => $name.'_lain', 'label' => $label.' lainnya (isian)', 'type' => 'string', 'data' => $texts->all()],
+            // Kolom teks isian bisa dilewati (profil TB): isinya sudah terwakili kode angka di "_rinci".
+            ...(($spec['otherText'] ?? true) ? [['name' => $name.'_lain', 'label' => $label.' lainnya (isian)', 'type' => 'string', 'data' => $texts->all()]] : []),
             [
                 'name' => $name.'_rinci',
                 'label' => $label.' (isian Lainnya dirinci)',

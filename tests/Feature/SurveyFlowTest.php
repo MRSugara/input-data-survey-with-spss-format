@@ -444,6 +444,11 @@ class SurveyFlowTest extends TestCase
         // Riwayat putus obat mengikuti kode Bab IV (RPO1 = Ya, RPO2 = Tidak); opsi centang tetap 1/0.
         $this->assertSame([2, 1], [$row['riwayat_putus'], $row['obat_pirazinamid']]);
 
+        // Isian "Lainnya" pekerjaan tidak lagi berupa teks; yang ada kode angkanya di pekerjaan_rinci.
+        $this->assertArrayNotHasKey('pekerjaan_lain', $variables->all());
+        $this->assertSame('number', $variables['pekerjaan_rinci']['type']);
+        $this->assertSame(['nama', 'no_rm'], $variables->where('type', 'string')->keys()->sort()->values()->all());
+
         // Sumber informasi hanya sebagai SITB, tanpa variabel 0/1 per sumber.
         $this->assertSame([], array_values(array_filter(array_keys($row->all()), fn ($name) => str_starts_with($name, 'info_'))));
         $this->assertSame([0, 0, 1, 0, 1, 0, 0, 2], [$row['mmas1'], $row['mmas2'], $row['mmas3'], $row['mmas4'], $row['mmas5'], $row['mmas6'], $row['mmas7'], $row['mmas8']]);
