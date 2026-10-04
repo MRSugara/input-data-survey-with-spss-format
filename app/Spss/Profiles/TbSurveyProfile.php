@@ -25,6 +25,17 @@ class TbSurveyProfile
 
     private const ORDINAL = [1, 3, 5];
 
+    /** Label nilai sesuai daftar Coding di Bab IV (revisi), dengan kode yang sama. */
+    private const VALUES = [
+        'jk' => [1 => 'JK1 Laki-laki', 2 => 'JK2 Perempuan'],
+        'pendidikan' => [1 => 'PT1 Tidak sekolah', 2 => 'PT2 SD', 3 => 'PT3 SMP', 4 => 'PT4 SMA/SMK', 5 => 'PT5 Perguruan tinggi'],
+        'pekerjaan' => [1 => 'PK1 Tidak bekerja/IRT', 2 => 'PK2 Petani/pedagang', 3 => 'PK3 PNS', 4 => 'PK4 Lain-lain'],
+        'lama_obat' => [1 => 'LP1 < 2 bulan', 2 => 'LP2 2-6 bulan', 3 => 'LP3 > 6 bulan'],
+        'riwayat_putus' => [1 => 'RPO1 Ya', 2 => 'RPO2 Tidak'],
+        'pendapatan' => [1 => 'UMR1 < UMR Kota Malang', 2 => 'UMR2 > UMR Kota Malang'],
+        'sitb' => [1 => 'SITB1 Buku/media cetak (poster)', 2 => 'SITB2 Internet/sosial media', 3 => 'SITB3 Jurnal artikel ilmiah', 4 => 'SITB4 Petugas kesehatan', 5 => 'SITB5 Lainnya'],
+    ];
+
     /**
      * Kode usia dicocokkan lewat label, bukan urutan opsi, karena opsi "<20" ditambahkan
      * belakangan dan tidak selalu ada.
@@ -89,7 +100,12 @@ class TbSurveyProfile
                 'options' => ['buku', 'internet', 'jurnal', 'petugas'],
                 // Bab IV: SITB1-SITB5 sebagai satu variabel; responden yang mencentang lebih
                 // dari satu sumber diberi sumber bernomor terkecil.
-                'single' => ['name' => 'sitb', 'label' => 'Sumber informasi TB (SITB; bila lebih dari satu, pilihan pertama)', 'only' => true],
+                'single' => [
+                    'name' => 'sitb',
+                    'label' => 'Sumber informasi TB (SITB; bila lebih dari satu, pilihan pertama)',
+                    'only' => true,
+                    'values' => self::VALUES['sitb'],
+                ],
             ],
             // Bab IV: U1 = 20-59, U2 = 60-74, lalu 75-89 dan >= 90 (kode U4/U5 di naskah dianggap
             // salah ketik U3/U4). Kelompok < 20 tahun tidak ada di Bab IV, jadi diberi kode 0
@@ -100,21 +116,25 @@ class TbSurveyProfile
                 'codes' => $question->options->map(fn ($option) => self::ageCode($option->label))->all(),
                 'values' => [
                     0 => '< 20 tahun (tidak tercantum di Bab IV)',
-                    1 => 'Usia dewasa (20-59 tahun)',
-                    2 => 'Usia pra-lansia (60-74 tahun)',
-                    3 => 'Usia lansia (75-89 tahun)',
-                    4 => 'Usia sangat tua (>= 90 tahun)',
+                    1 => 'U1 Usia dewasa (20-59 tahun)',
+                    2 => 'U2 Usia pra-lansia (60-74 tahun)',
+                    3 => 'U3 Usia lansia (75-89 tahun; di naskah tertulis U4)',
+                    4 => 'U4 Usia sangat tua (>= 90 tahun; di naskah tertulis U5)',
                 ],
                 'measure' => 'ordinal',
             ],
-            $position === 9 => ['name' => 'obat', 'label' => self::LABELS[9], 'options' => ['rifampisin', 'isoniazid', 'pirazinamid', 'etambutol']],
+            // Revisi Bab IV: O1 Rifampisin, O2 Isoniazid, O3 Pirazinamid, O4 Etambutol. Responden
+            // umumnya mengonsumsi beberapa obat sekaligus, jadi tiap kode menjadi satu variabel
+            // (1 = dikonsumsi sesuai jadwal, 0 = tidak).
+            $position === 9 => ['name' => 'obat', 'label' => self::LABELS[9], 'optionNames' => ['o1', 'o2', 'o3', 'o4']],
             // Isian "Lainnya" pekerjaan hanya sebagai kode angka (pekerjaan_rinci), tanpa kolom teks,
             // supaya semua kolom bisa dihitung.
-            $position === 4 => ['name' => 'pekerjaan', 'label' => self::LABELS[4], 'otherText' => false],
+            $position === 4 => ['name' => 'pekerjaan', 'label' => self::LABELS[4], 'otherText' => false, 'values' => self::VALUES['pekerjaan']],
             default => [
                 'name' => self::NAMES[$position],
                 'label' => self::LABELS[$position],
                 'measure' => in_array($position, self::ORDINAL, true) ? 'ordinal' : 'nominal',
+                ...(isset(self::VALUES[self::NAMES[$position]]) ? ['values' => self::VALUES[self::NAMES[$position]]] : []),
             ],
         };
     }

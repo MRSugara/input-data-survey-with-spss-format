@@ -431,18 +431,20 @@ class SurveyFlowTest extends TestCase
         // dan "<20" (kalau ada) = 0.
         $variables = collect((new SpssExporter)->variables($survey))->keyBy('name');
         $this->assertSame(2, $row['usia']);
-        $this->assertSame('Usia dewasa (20-59 tahun)', $variables['usia']['values'][1]);
+        $this->assertSame('U1 Usia dewasa (20-59 tahun)', $variables['usia']['values'][1]);
         $this->assertSame(0, array_key_first($variables['usia']['values']));
 
         // SITB tunggal: hanya "Petugas kesehatan" yang dicentang -> kode 4.
         $this->assertSame(4, $row['sitb']);
-        $this->assertSame('Petugas kesehatan', $variables['sitb']['values'][4]);
+        $this->assertSame('SITB4 Petugas kesehatan', $variables['sitb']['values'][4]);
 
         // Bab IV: semua data berskala ordinal (penanda skala ukur di SPSS).
         $this->assertSame(['ordinal'], $variables->where('type', 'number')->except('no')->pluck('measure')->unique()->values()->all());
 
         // Riwayat putus obat mengikuti kode Bab IV (RPO1 = Ya, RPO2 = Tidak); opsi centang tetap 1/0.
-        $this->assertSame([2, 1], [$row['riwayat_putus'], $row['obat_pirazinamid']]);
+        $this->assertSame([2, 1], [$row['riwayat_putus'], $row['o3']]);
+        $this->assertSame([1 => 'RPO1 Ya', 2 => 'RPO2 Tidak'], $variables['riwayat_putus']['values']);
+        $this->assertSame('PK4 Lain-lain', $variables['pekerjaan']['values'][4]);
 
         // Isian "Lainnya" pekerjaan tidak lagi berupa teks; yang ada kode angkanya di pekerjaan_rinci.
         $this->assertArrayNotHasKey('pekerjaan_lain', $variables->all());

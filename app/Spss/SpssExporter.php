@@ -293,7 +293,8 @@ class SpssExporter
             return [$main];
         }
 
-        $main['values'][$otherCode] = 'Lainnya';
+        $main['values'][$otherCode] ??= 'Lainnya';
+        $values = array_diff_key($values, [$otherCode => true]);
 
         // Rincian: tiap isian "Lainnya" yang berbeda jadi kategori sendiri, yang terbanyak lebih dulu.
         $detailCodes = $texts->filter()->map(fn ($text) => mb_strtolower($text))->countBy()->sortKeys()->sortDesc()->keys()
@@ -344,7 +345,7 @@ class SpssExporter
                 'label' => $single['label'],
                 'type' => 'number',
                 'measure' => 'nominal',
-                'values' => $question->options->values()->mapWithKeys(fn ($option, $i) => [$i + 1 => $option->label])->all()
+                'values' => $single['values'] ?? $question->options->values()->mapWithKeys(fn ($option, $i) => [$i + 1 => $option->label])->all()
                     + ($question->has_other ? [$otherCode => 'Lainnya'] : []),
                 'data' => $answers->map(function ($given, $i) use ($blank, $order, $otherCode) {
                     if ($blank[$i]) {
@@ -364,7 +365,7 @@ class SpssExporter
         }
 
         $variables = [...$summary, ...$question->options->values()->map(fn ($option, $i) => [
-            'name' => $name.'_'.($spec['options'][$i] ?? $i + 1),
+            'name' => $spec['optionNames'][$i] ?? $name.'_'.($spec['options'][$i] ?? $i + 1),
             'label' => $label.': '.$option->label,
             'type' => 'number',
             'measure' => 'nominal',
