@@ -55,7 +55,7 @@ class SpssExporter
             });
         }
 
-        return $this->uniqueNames($profile ? $profile->withScores($variables) : [...$variables, ...$this->scaleVariables($data)]);
+        return $this->uniqueNames([...$variables, ...$this->scaleVariables($data, $profile)]);
     }
 
     /**
@@ -110,7 +110,7 @@ class SpssExporter
     /**
      * Skor per butir, skor total, dan kategori untuk tiap skala yang diatur di tab Skala.
      */
-    private function scaleVariables(SurveyData $data): array
+    private function scaleVariables(SurveyData $data, ?TbSurveyProfile $profile = null): array
     {
         $variables = [];
 
@@ -120,7 +120,7 @@ class SpssExporter
             foreach ($data->scaleQuestions($scale) as $question) {
                 $scores = $data->responses->map(fn ($response) => $data->itemScore($response, $question))->all();
                 $variables[] = [
-                    'name' => SurveyData::questionVariable($question).'_skor',
+                    'name' => ($profile?->question($question)['name'] ?? SurveyData::questionVariable($question)).'_skor',
                     'label' => "Skor {$scale->name}: {$question->text}",
                     'type' => 'number',
                     'measure' => 'scale',

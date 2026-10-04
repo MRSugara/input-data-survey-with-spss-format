@@ -422,12 +422,15 @@ class SurveyFlowTest extends TestCase
 
         $row = collect((new SpssExporter)->variables($survey))->mapWithKeys(fn ($variable) => [$variable['name'] => $variable['data'][0]]);
 
+        // Health literacy mengikuti Bab IV: jawaban asli tetap berkode 4-1, skornya 1/0, total 0-16.
         $this->assertSame(3, $row['hl1']);                 // Setuju = 3, bukan urutan tombol (2)
-        $this->assertSame(48, $row['hl_total']);
+        $this->assertEquals(1, $row['hl1_skor']);          // Setuju dihitung "mudah" = 1
+        $this->assertEquals(16, $row['hl_total']);
+        $this->assertSame(3, $row['hl_kategori']);         // 13-16 = tinggi
         $this->assertSame([0, 1, 1], [$row['riwayat_putus'], $row['info_petugas'], $row['obat_pirazinamid']]);
         $this->assertSame([0, 0, 1, 0, 1, 0, 0, 2], [$row['mmas1'], $row['mmas2'], $row['mmas3'], $row['mmas4'], $row['mmas5'], $row['mmas6'], $row['mmas7'], $row['mmas8']]);
-        $this->assertSame(0, $row['mmas3_skor']);          // Ya pada butir 3 = tidak patuh
-        $this->assertSame(1, $row['mmas5_skor']);          // Ya pada butir 5 = patuh
+        $this->assertEquals(0, $row['mmas3_skor']);        // Ya pada butir 3 = tidak patuh
+        $this->assertEquals(1, $row['mmas5_skor']);        // Ya pada butir 5 = patuh
         $this->assertEquals(0.75, $row['mmas8_skor']);
         $this->assertEquals(6.75, $row['mmas_total']);
         $this->assertSame(2, $row['mmas_kategori']);
@@ -453,7 +456,7 @@ class SurveyFlowTest extends TestCase
 
         $this->assertSame(['Data', 'Buku kode'], array_keys($sheets));
         $data = array_combine($sheets['Data'][0], $sheets['Data'][1]);
-        $this->assertEquals([3, 48, 6.75, 'Sari'], [$data['hl1'], $data['hl_total'], $data['mmas_total'], $data['nama']]);
+        $this->assertEquals([3, 16, 3, 6.75, 'Sari'], [$data['hl1'], $data['hl_total'], $data['hl_kategori'], $data['mmas_total'], $data['nama']]);
 
         $codebook = collect($sheets['Buku kode'])->keyBy(0);
         $this->assertSame('0 = Tidak; 1 = Ya', $codebook['mmas1'][3]);

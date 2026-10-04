@@ -4,6 +4,7 @@ namespace App\Reports;
 
 use App\Analysis\Analyzer;
 use App\Analysis\SurveyData;
+use App\Models\Hypothesis;
 use App\Models\Question;
 use App\Models\Scale;
 use App\Models\Survey;
@@ -57,6 +58,11 @@ class WordReport
         if ($scales->isNotEmpty()) {
             $this->scaleDescriptives($scales);
             $scales->each(fn (array $summary) => $this->scaleCategories($summary));
+        }
+
+        $this->hypotheses($data, $analyzer);
+
+        if ($scales->isNotEmpty()) {
             $scales->each(fn (array $summary) => $this->validity($summary));
             $this->correlations($data, $analyzer);
             $this->crosstabs($data, $analyzer);
@@ -215,8 +221,18 @@ class WordReport
         $characteristics = $variables->filter(fn (array $variable, string $key) => str_starts_with($key, 'q:') && ! ($variable['item'] ?? false));
         $outcomes = $variables->filter(fn (array $variable, string $key) => str_starts_with($key, 's:'));
 
+        $shown = [];
+
         foreach ($outcomes as $outcomeKey => $outcome) {
             foreach ($characteristics->keys()->merge($outcomes->keys()->reject(fn ($key) => $key === $outcomeKey)) as $rowKey) {
+                // Dua skala cukup disilangkan sekali, tidak bolak-balik.
+                $pair = collect([$rowKey, $outcomeKey])->sort()->implode('|');
+
+                if (isset($shown[$pair])) {
+                    continue;
+                }
+
+                $shown[$pair] = true;
                 $crosstab = $analyzer->crosstab($data, $variables, $rowKey, $outcomeKey);
 
                 if (! $crosstab || array_sum($crosstab['rowTotals']) === 0) {
@@ -257,6 +273,74 @@ class WordReport
                 }
             }
         }
+    }
+
+    /**
+     * Analisis bivariat sesuai hipotesis yang ditetapkan di tab Hasil: tabel silang (kalau
+     * kedua variabel kategorik), hasil uji, dan keputusan H0/H1.
+     */
+    private function hypotheses(SurveyData $data, Analyzer $analyzer): void
+    {
+        $rank = $analyzer->rankVariables($data);
+        $categorical = $analyzer->crosstabVariables($data);
+
+        foreach ($data->survey->hypotheses()->get() as $i => $hypothesis) {
+            $result = $analyzer->hypothesis($data, $hypothesis, $rank, $categorical);
+
+            if ($result['missing'] || ! $result['test']) {
+                continue;
+            }
+
+            $test = $result['test'];
+            $spearman = $hypothesis->test === Hypothesis::TEST_SPEARMAN;
+            $crosstab = $result['crosstab'];
+
+            if ($crosstab) {
+                $categories = $crosstab['column']['categories'];
+                $width = (int) floor(5200 / (count($categories) + 1));
+                $columns = [$this->shortLabel($crosstab['row']['label']) => self::FULL_WIDTH - $width * (count($categories) + 1)];
+
+                foreach ($categories as $category) {
+                    $columns[$category.' n (%)'] = $width;
+                }
+
+                $table = $this->table('Hubungan '.$this->shortLabel($crosstab['row']['label']).' dengan '.$this->shortLabel($crosstab['column']['label']), $columns + ['Total n (%)' => $width]);
+                $total = max(1, array_sum($crosstab['rowTotals']));
+
+                foreach ($crosstab['row']['categories'] as $r => $category) {
+                    $this->row($table, [
+                        $category,
+                        ...array_map(fn (int $count) => $count.' ('.$this->fixed($count / $total * 100, 1).')', $crosstab['table'][$r]),
+                        $crosstab['rowTotals'][$r].' ('.$this->fixed($crosstab['rowTotals'][$r] / $total * 100, 1).')',
+                    ]);
+                }
+
+                $this->row($table, [
+                    ['Total', ['bold' => true]],
+                    ...array_map(fn (int $count) => $count.' ('.$this->fixed($count / $total * 100, 1).')', $crosstab['columnTotals']),
+                    $total.' (100,0)',
+                ]);
+            } else {
+                $table = $this->table($hypothesis->statement, ['Variabel' => 6000, 'n' => 3000]);
+                $this->row($table, [$result['x'].' × '.$result['y'], (string) $test['n']]);
+            }
+
+            $statistic = $spearman
+                ? 'Uji korelasi Spearman rank: rs = '.$this->fixed($test['rho'], 3)
+                : 'Uji chi-square: χ² = '.$this->fixed($test['chi2'], 3).'; df = '.$test['df'];
+
+            $decision = $result['rejected']
+                ? 'p ≤ 0,05 sehingga H0 ditolak dan H1 diterima: '.mb_strtolower(mb_substr($hypothesis->statement, 0, 1)).mb_substr($hypothesis->statement, 1)
+                    .' (kekuatan '.$result['strength'].($spearman ? ', arah '.($test['rho'] > 0 ? 'positif' : 'negatif') : '').').'
+                : 'p > 0,05 sehingga H0 diterima: tidak terdapat hubungan yang signifikan antara '.$this->plain($result['x']).' dengan '.$this->plain($result['y']).'.';
+
+            $this->note('H'.($i + 1).': '.$hypothesis->statement.'. '.$statistic.'; p = '.$this->pValue($test['p']).'; n = '.$test['n'].'. '.$decision.' Persentase terhadap total responden.');
+        }
+    }
+
+    private function plain(string $label): string
+    {
+        return mb_strtolower(preg_replace('/^(\d+\.\s*|Kategori\s+|Skor total\s+)/u', '', $label));
     }
 
     private function notes(): void

@@ -5,9 +5,11 @@ namespace App\Livewire;
 use App\Analysis\Analyzer;
 use App\Analysis\SurveyData;
 use App\Livewire\Concerns\GuardsSurvey;
+use App\Models\Hypothesis;
 use App\Models\Question;
 use App\Models\Scale;
 use App\Models\Survey;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
@@ -33,6 +35,60 @@ class Results extends Component
     #[Url(as: 'y')]
     public string $corY = '';
 
+    public string $hypothesisStatement = '';
+
+    public string $hypothesisTest = Hypothesis::TEST_SPEARMAN;
+
+    public string $hypothesisX = '';
+
+    public string $hypothesisY = '';
+
+    public function addHypothesis(): void
+    {
+        $this->resetErrorBag();
+
+        $data = new SurveyData($this->survey);
+        $analyzer = new Analyzer;
+        $variables = $this->hypothesisTest === Hypothesis::TEST_SPEARMAN
+            ? $analyzer->rankVariables($data)
+            : $analyzer->crosstabVariables($data);
+
+        if (! in_array($this->hypothesisTest, [Hypothesis::TEST_SPEARMAN, Hypothesis::TEST_CHI_SQUARE], true)) {
+            throw ValidationException::withMessages(['hypothesisTest' => 'Pilih uji yang tersedia.']);
+        }
+
+        if (! $variables->has($this->hypothesisX) || ! $variables->has($this->hypothesisY) || $this->hypothesisX === $this->hypothesisY) {
+            throw ValidationException::withMessages(['hypothesisX' => 'Pilih dua variabel yang berbeda.']);
+        }
+
+        $statement = trim($this->hypothesisStatement) !== ''
+            ? trim($this->hypothesisStatement)
+            : 'Terdapat hubungan '.$this->plain($variables[$this->hypothesisX]['label']).' dengan '.$this->plain($variables[$this->hypothesisY]['label']);
+
+        $this->survey->hypotheses()->create([
+            'position' => (int) $this->survey->hypotheses()->max('position') + 1,
+            'statement' => mb_substr($statement, 0, 1000),
+            'test' => $this->hypothesisTest,
+            'x' => $this->hypothesisX,
+            'y' => $this->hypothesisY,
+        ]);
+
+        $this->reset('hypothesisStatement', 'hypothesisX', 'hypothesisY');
+    }
+
+    public function deleteHypothesis(int $hypothesisId): void
+    {
+        $this->survey->hypotheses()->whereKey($hypothesisId)->delete();
+    }
+
+    /**
+     * "Kategori Health Literacy" -> "health literacy", untuk kalimat hipotesis bawaan.
+     */
+    private function plain(string $label): string
+    {
+        return mb_strtolower(preg_replace('/^(\d+\.\s*|Kategori\s+|Skor total\s+)/u', '', $label));
+    }
+
     public function render()
     {
         $data = new SurveyData($this->survey);
@@ -42,7 +98,11 @@ class Results extends Component
         $crosstabSuggestions = $analyzer->suggestCrosstabs($data, $variables);
         $correlationSuggestions = $analyzer->suggestCorrelations($data, $rankVariables);
 
+        $hypothesisVariables = $this->hypothesisTest === Hypothesis::TEST_SPEARMAN ? $rankVariables : $variables;
+
         return view('livewire.results', [
+            'hypotheses' => $this->survey->hypotheses()->get()->map(fn (Hypothesis $hypothesis) => $analyzer->hypothesis($data, $hypothesis, $rankVariables, $variables)),
+            'hypothesisVariables' => $hypothesisVariables,
             'recommendations' => $analyzer->recommendations($data, $correlationSuggestions, $crosstabSuggestions),
             'summary' => $data->questions->map(fn (Question $question) => $analyzer->questionSummary($data, $question)),
             'scales' => $data->scales->map(fn (Scale $scale) => $analyzer->scaleSummary($data, $scale)),

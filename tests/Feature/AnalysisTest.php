@@ -272,6 +272,7 @@ class AnalysisTest extends TestCase
             ->assertSee('Korelasi Spearman');
 
         // Saran otomatis: butir di dalam skala dilewati, jadi yang diuji hanya jenis kelamin x skor/kategori skala.
+        // Saran otomatis memakai skor total skala saja, bukan kategorinya, jadi yang diuji hanya total x jenis kelamin.
         $results->assertViewHas('correlationSuggestions', fn ($suggestions) => $suggestions['pairs'] === 1
                 && count($suggestions['found']) === 1
                 && $suggestions['found'][0]['first'] === "s:{$scale->id}"
@@ -296,6 +297,30 @@ class AnalysisTest extends TestCase
         $scales->call('edit', $scale->id)->call('fillCategories', 'median')->assertSet('categoriesText', "Rendah | 2\nTinggi | 4");
         $scales->call('fillCategories', 'sd')->assertSet('categoriesText', "Rendah | 2\nSedang | 2,24\nTinggi | 7,09")->call('cancelEdit');
 
+        // Hipotesis: kategori skala bisa dipakai di Spearman, dan keputusannya mengikuti p <= 0,05.
+        $results->set('hypothesisX', "q:{$gender->id}")->set('hypothesisY', "q:{$gender->id}")->call('addHypothesis')->assertHasErrors('hypothesisX');
+        $results->set('hypothesisTest', 'spearman')->set('hypothesisX', "c:{$scale->id}")->set('hypothesisY', "s:{$scale->id}")->call('addHypothesis')->assertHasNoErrors();
+        $results->set('hypothesisTest', 'chi_square')->set('hypothesisX', "q:{$gender->id}")->set('hypothesisY', "s:{$scale->id}")
+            ->set('hypothesisStatement', 'Terdapat hubungan jenis kelamin dengan sikap')->call('addHypothesis')->assertHasNoErrors();
+
+        // Tanpa bunyi hipotesis, kalimatnya disusun dari nama variabel.
+        $this->assertSame('Terdapat hubungan sikap dengan sikap', $survey->hypotheses()->first()->statement);
+        $results->assertViewHas('hypotheses', function ($hypotheses) {
+            [$first, $second] = $hypotheses->all();
+
+            // Kategori dengan skor total skala yang sama: sangat berkaitan, H0 ditolak.
+            // Jenis kelamin x kategori sikap: chi-square 3,0 (p = 0,083), H0 diterima.
+            return $first['test']['n'] === 6 && $first['rejected'] === true && $first['test']['rho'] > 0.8
+                && $second['rejected'] === false && abs($second['test']['chi2'] - 3.0) < 0.0001
+                && $second['crosstab']['table'] === [[1, 2], [3, 0]];
+        })->assertSee('H0 diterima')->assertSee('H0 ditolak, H1 diterima');
+
+        $hypothesis = $survey->hypotheses()->latest('id')->first();
+        $results->call('deleteHypothesis', $hypothesis->id);
+        $this->assertSame(1, $survey->hypotheses()->count());
+        $results->set('hypothesisTest', 'chi_square')->set('hypothesisX', "q:{$gender->id}")->set('hypothesisY', "s:{$scale->id}")
+            ->set('hypothesisStatement', 'Terdapat hubungan jenis kelamin dengan sikap')->call('addHypothesis')->assertHasNoErrors();
+
         // Laporan Word memuat tabel-tabel yang sama.
         $docx = $this->get(route('surveys.report', $survey))->assertOk()->getFile()->getPathname();
         $zip = new \ZipArchive;
@@ -307,7 +332,7 @@ class AnalysisTest extends TestCase
         $this->assertNotFalse(simplexml_load_string($xml));
         $text = html_entity_decode(strip_tags(str_replace('</w:p>', "\n", $xml)));
 
-        foreach (['Survei <uji> & lainnya', 'Tabel 1. Karakteristik responden (n = 6)', 'Gambaran skor skala', 'Distribusi kategori Sikap', 'Uji validitas dan reliabilitas Sikap', 'Korelasi Spearman dengan skor Sikap', 'Jenis kelamin menurut Kategori Sikap', 'Chi-square = 3,000; df = 1'] as $expected) {
+        foreach (['H2: Terdapat hubungan jenis kelamin dengan sikap', 'p > 0,05 sehingga H0 diterima', 'Survei <uji> & lainnya', 'Tabel 1. Karakteristik responden (n = 6)', 'Gambaran skor skala', 'Distribusi kategori Sikap', 'Uji validitas dan reliabilitas Sikap', 'Korelasi Spearman dengan skor Sikap', 'Jenis kelamin menurut Kategori Sikap', 'Chi-square = 3,000; df = 1'] as $expected) {
             $this->assertStringContainsString($expected, $text);
         }
 

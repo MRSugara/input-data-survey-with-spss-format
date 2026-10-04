@@ -101,4 +101,9 @@ class Survey extends Model
     {
         return $this->hasMany(Scale::class)->orderBy('position');
     }
+
+    public function hypotheses(): HasMany
+    {
+        return $this->hasMany(Hypothesis::class)->orderBy('position');
+    }
 }

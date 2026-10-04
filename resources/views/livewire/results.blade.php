@@ -58,6 +58,141 @@
         $fixed = fn ($value, int $decimals = 2) => $value === null ? '–' : number_format($value, $decimals, ',', '.');
     @endphp
 
+    {{-- Uji hipotesis: hipotesis penelitian yang ditetapkan peneliti, dengan keputusan H0/H1 --}}
+    @if ($responses > 0)
+        <h2 class="mt-8 text-sm font-semibold text-stone-600">Uji hipotesis</h2>
+        <div class="mt-2 space-y-3">
+            @foreach ($hypotheses as $item)
+                @php $test = $item['test']; $isSpearman = $item['hypothesis']->test === 'spearman'; @endphp
+                <div wire:key="hypothesis-{{ $item['hypothesis']->id }}" class="rounded-lg border bg-white px-4 py-3 {{ $item['rejected'] ?? false ? 'border-teal-300' : 'border-stone-200' }}">
+                    <div class="flex items-start justify-between gap-4">
+                        <p class="font-medium">H{{ $loop->iteration }}: {{ $item['hypothesis']->statement }}</p>
+                        <button
+                            type="button"
+                            wire:click="deleteHypothesis({{ $item['hypothesis']->id }})"
+                            wire:confirm="Hapus hipotesis ini? Datanya tidak ikut terhapus."
+                            class="shrink-0 text-sm text-stone-400 hover:text-red-600"
+                        >Hapus</button>
+                    </div>
+
+                    @if ($item['missing'])
+                        <p class="mt-2 text-sm text-amber-800">Salah satu variabelnya sudah tidak ada (soal atau skalanya diubah). Hapus lalu buat ulang hipotesis ini.</p>
+                    @else
+                        <p class="mt-1 text-sm text-stone-600">
+                            {{ $item['x'] }} <span class="text-stone-400">×</span> {{ $item['y'] }}
+                            · uji {{ $isSpearman ? 'korelasi Spearman rank' : 'chi-square' }} · α = 0,05
+                        </p>
+
+                        @if ($test)
+                            <dl class="mt-3 grid grid-cols-3 gap-2 text-center">
+                                <div class="rounded-md bg-stone-50 px-2 py-2">
+                                    <dt class="text-xs text-stone-500">{!! $isSpearman ? 'r<sub>s</sub>' : 'χ²' !!}</dt>
+                                    <dd class="text-lg font-semibold tabular-nums">{{ $fixed($isSpearman ? $test['rho'] : $test['chi2'], 3) }}</dd>
+                                </div>
+                                <div class="rounded-md bg-stone-50 px-2 py-2">
+                                    <dt class="text-xs text-stone-500">p</dt>
+                                    <dd class="text-lg font-semibold tabular-nums">{{ $test['p'] < 0.001 ? '< 0,001' : $fixed($test['p'], 3) }}</dd>
+                                </div>
+                                <div class="rounded-md bg-stone-50 px-2 py-2">
+                                    <dt class="text-xs text-stone-500">n</dt>
+                                    <dd class="text-lg font-semibold tabular-nums">{{ $test['n'] }}</dd>
+                                </div>
+                            </dl>
+
+                            <p class="mt-3 rounded-md px-3 py-2 text-sm {{ $item['rejected'] ? 'bg-teal-50 text-teal-900' : 'bg-stone-50 text-stone-700' }}">
+                                @if ($item['rejected'])
+                                    <span class="font-semibold">H0 ditolak, H1 diterima</span> (p ≤ 0,05): terdapat hubungan yang signifikan,
+                                    kekuatan {{ $item['strength'] }}{{ $isSpearman ? ', arah '.($test['rho'] > 0 ? 'positif' : 'negatif') : '' }}.
+                                @else
+                                    <span class="font-semibold">H0 diterima</span> (p > 0,05): tidak terdapat hubungan yang signifikan.
+                                @endif
+                            </p>
+
+                            @if ($item['crosstab'])
+                                <div class="mt-3 overflow-x-auto">
+                                    <table class="w-full text-sm">
+                                        <thead>
+                                            <tr class="border-b border-stone-200 text-xs text-stone-500">
+                                                <th class="py-1.5 pr-3 text-left font-medium">{{ $item['crosstab']['row']['label'] }}</th>
+                                                @foreach ($item['crosstab']['column']['categories'] as $category)
+                                                    <th class="px-3 py-1.5 text-right font-medium">{{ $category }}</th>
+                                                @endforeach
+                                                <th class="py-1.5 pl-3 text-right font-medium">Total</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-stone-100">
+                                            @foreach ($item['crosstab']['row']['categories'] as $r => $category)
+                                                <tr>
+                                                    <th class="py-1.5 pr-3 text-left font-medium">{{ $category }}</th>
+                                                    @foreach ($item['crosstab']['table'][$r] as $count)
+                                                        <td class="px-3 py-1.5 text-right tabular-nums">
+                                                            {{ $count }}
+                                                            <span class="text-xs text-stone-400">({{ $item['crosstab']['rowTotals'][$r] ? $fixed($count / $item['crosstab']['rowTotals'][$r] * 100, 1) : '0,0' }}%)</span>
+                                                        </td>
+                                                    @endforeach
+                                                    <td class="py-1.5 pl-3 text-right tabular-nums">{{ $item['crosstab']['rowTotals'][$r] }}</td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                </div>
+                            @endif
+
+                            @if (($item['excluded'] ?? 0) > 0)
+                                <p class="mt-2 text-xs text-stone-500">{{ $item['excluded'] }} responden tidak dihitung karena salah satu nilainya kosong.</p>
+                            @endif
+                        @else
+                            <p class="mt-2 text-sm text-stone-500">Uji belum bisa dihitung: datanya kurang, atau salah satu variabel nilainya sama semua.</p>
+                        @endif
+                    @endif
+                </div>
+            @endforeach
+
+            <details class="rounded-lg border border-dashed border-stone-300 bg-white px-4 py-3" @if ($hypotheses->isEmpty() || $errors->has('hypothesisX')) open @endif>
+                <summary class="cursor-pointer text-sm font-medium text-teal-700">Tambah hipotesis</summary>
+                <form wire:submit="addHypothesis" class="mt-3 space-y-3">
+                    <div>
+                        <label class="block text-xs font-medium text-stone-500" for="h-statement">Bunyi hipotesis (H1) <span class="font-normal text-stone-400">(opsional)</span></label>
+                        <input
+                            id="h-statement"
+                            type="text"
+                            wire:model="hypothesisStatement"
+                            placeholder="Terdapat hubungan health literacy dengan kepatuhan minum obat"
+                            class="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
+                        >
+                    </div>
+                    <div class="grid gap-3 sm:grid-cols-3">
+                        <div>
+                            <label class="block text-xs font-medium text-stone-500" for="h-test">Uji</label>
+                            <select id="h-test" wire:model.live="hypothesisTest" class="mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm focus:border-teal-600 focus:outline-none">
+                                <option value="spearman">Korelasi Spearman rank</option>
+                                <option value="chi_square">Chi-square</option>
+                            </select>
+                        </div>
+                        @foreach (['hypothesisX' => 'Variabel independen', 'hypothesisY' => 'Variabel dependen'] as $property => $label)
+                            <div>
+                                <label class="block text-xs font-medium text-stone-500" for="h-{{ $property }}">{{ $label }}</label>
+                                <select id="h-{{ $property }}" wire:model="{{ $property }}" class="mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm focus:border-teal-600 focus:outline-none">
+                                    <option value="">Pilih variabel…</option>
+                                    @foreach ($hypothesisVariables as $key => $variable)
+                                        <option value="{{ $key }}">{{ \Illuminate\Support\Str::limit($variable['label'], 60) }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        @endforeach
+                    </div>
+                    @error('hypothesisX') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
+                    @error('hypothesisTest') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
+                    <button type="submit" class="rounded-md bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800">Simpan hipotesis</button>
+                    <p class="text-xs text-stone-500">
+                        Spearman untuk dua variabel berjenjang (mis. kategori dua skala); chi-square untuk dua variabel kategori.
+                        H0 ditolak bila p ≤ 0,05.
+                    </p>
+                </form>
+            </details>
+        </div>
+    @endif
+
     {{-- Rekomendasi: hubungan terkuat hasil penjelajahan otomatis semua pasangan variabel --}}
     @if ($recommendations)
         <h2 class="mt-8 text-sm font-semibold text-stone-600">Rekomendasi hubungan terkuat</h2>

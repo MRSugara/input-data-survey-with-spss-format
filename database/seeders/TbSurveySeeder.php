@@ -13,6 +13,58 @@ class TbSurveySeeder extends Seeder
 {
     private const NAME = 'Kuesioner Health Literacy dan Kepatuhan Minum Obat TB';
 
+    /**
+     * Skor, skala, kategori, dan hipotesis sesuai Bab IV skripsi:
+     * - Health literacy (HLS-EU-Q16): Sangat setuju/Setuju = 1, Tidak setuju/Sangat tidak setuju = 0,
+     *   total 0-16, rendah 0-8, sedang 9-12, tinggi 13-16.
+     * - Kepatuhan (MMAS-8): butir 1-4, 6, 7 "Tidak" = 1; butir 5 "Ya" = 1; butir 8 berjenjang 1 sampai 0;
+     *   total 0-8, rendah < 6, sedang 6 sampai < 8, tinggi 8.
+     * - H1: hubungan kategori health literacy dengan kategori kepatuhan, uji Spearman rank.
+     */
+    public static function applyThesisScoring(Survey $survey): void
+    {
+        $questions = $survey->questions()->with('options')->get()->keyBy('position');
+        $score = function (int $position, array $scores) use ($questions) {
+            foreach ($questions[$position]->options as $i => $option) {
+                $option->update(['score' => $scores[$i]]);
+            }
+        };
+
+        foreach (range(10, 25) as $position) {
+            $score($position, [1, 1, 0, 0]);
+        }
+
+        foreach ([26, 27, 28, 29, 31, 32] as $position) {
+            $score($position, [0, 1]);
+        }
+
+        $score(30, [1, 0]);
+        $score(33, [1, 0.75, 0.5, 0.25, 0]);
+
+        $healthLiteracy = $survey->scales()->updateOrCreate(['variable' => 'hl'], [
+            'position' => 1,
+            'name' => 'Health Literacy',
+            'categories' => [['label' => 'Rendah', 'min' => 0], ['label' => 'Sedang', 'min' => 9], ['label' => 'Tinggi', 'min' => 13]],
+        ]);
+        $adherence = $survey->scales()->updateOrCreate(['variable' => 'mmas'], [
+            'position' => 2,
+            'name' => 'Kepatuhan Minum Obat (MMAS-8)',
+            'categories' => [['label' => 'Rendah', 'min' => 0], ['label' => 'Sedang', 'min' => 6], ['label' => 'Tinggi', 'min' => 8]],
+        ]);
+
+        $survey->questions()->whereBetween('position', [10, 25])->update(['scale_id' => $healthLiteracy->id]);
+        $survey->questions()->whereBetween('position', [26, 33])->update(['scale_id' => $adherence->id]);
+
+        $survey->hypotheses()->firstOrCreate(
+            ['x' => "c:{$healthLiteracy->id}", 'y' => "c:{$adherence->id}"],
+            [
+                'position' => 1,
+                'statement' => 'Terdapat hubungan health literacy dengan kepatuhan minum obat pada pasien TB paru di Puskesmas Kedungkandang',
+                'test' => 'spearman',
+            ],
+        );
+    }
+
     public function run(): void
     {
         if (Survey::where('name', self::NAME)->exists()) {
@@ -86,6 +138,8 @@ class TbSurveySeeder extends Seeder
                     }
                 }
             }
+
+            self::applyThesisScoring($survey);
         });
     }
 }

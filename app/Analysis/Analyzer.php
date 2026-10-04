@@ -2,6 +2,7 @@
 
 namespace App\Analysis;
 
+use App\Models\Hypothesis;
 use App\Models\Question;
 use App\Models\Response;
 use App\Models\Scale;
@@ -187,7 +188,7 @@ class Analyzer
     }
 
     /**
-     * Variabel yang punya urutan, untuk korelasi Spearman: skor total skala, soal isian angka,
+     * Variabel yang punya urutan, untuk korelasi Spearman: skor total dan kategori skala, soal isian angka,
      * dan soal satu jawaban (dinilai dengan skor opsinya, atau urutan opsinya kalau belum berskor).
      *
      * @return Collection<string, array{label: string, of: \Closure}>
@@ -199,8 +200,19 @@ class Analyzer
         foreach ($data->scales as $scale) {
             $variables["s:{$scale->id}"] = [
                 'label' => "Skor total {$scale->name}",
+                'group' => "scale:{$scale->id}",
                 'of' => fn (Response $response) => $data->scaleTotal($response, $scale),
             ];
+
+            // Kategori skala sebagai variabel ordinal (1 = kategori terendah), seperti uji
+            // Spearman antar kategori yang lazim di skripsi.
+            if ($scale->categories) {
+                $variables["c:{$scale->id}"] = [
+                    'label' => "Kategori {$scale->name}",
+                    'group' => "scale:{$scale->id}",
+                    'of' => fn (Response $response) => ($index = $scale->categoryIndex($data->scaleTotal($response, $scale))) === null ? null : (float) $index + 1,
+                ];
+            }
         }
 
         foreach ($data->questions as $question) {
@@ -292,6 +304,52 @@ class Analyzer
         return $items;
     }
 
+    /**
+     * Uji satu hipotesis: Spearman atau chi-square antara dua variabel, lalu keputusan
+     * H0 ditolak bila p ≤ alpha. Kalau kedua variabel kategorik, tabel silangnya ikut
+     * disertakan untuk penyajian.
+     *
+     * @param  Collection<string, array<string, mixed>>  $rankVariables
+     * @param  Collection<string, array<string, mixed>>  $categoricalVariables
+     * @return array<string, mixed>
+     */
+    public function hypothesis(SurveyData $data, Hypothesis $hypothesis, Collection $rankVariables, Collection $categoricalVariables): array
+    {
+        // Kategori skala bernama "c:" di Spearman dan "s:" di tabel silang.
+        $tableKey = fn (string $key) => str_starts_with($key, 'c:') ? 's:'.substr($key, 2) : $key;
+        $spearman = $hypothesis->test === Hypothesis::TEST_SPEARMAN;
+        $variables = $spearman ? $rankVariables : $categoricalVariables;
+        $x = $spearman ? $hypothesis->x : $tableKey($hypothesis->x);
+        $y = $spearman ? $hypothesis->y : $tableKey($hypothesis->y);
+
+        $result = [
+            'hypothesis' => $hypothesis,
+            'x' => $variables->get($x)['label'] ?? null,
+            'y' => $variables->get($y)['label'] ?? null,
+            'crosstab' => $this->crosstab($data, $categoricalVariables, $tableKey($hypothesis->x), $tableKey($hypothesis->y)),
+            'test' => null,
+        ];
+
+        if ($result['x'] === null || $result['y'] === null) {
+            return $result + ['missing' => true];
+        }
+
+        if ($spearman) {
+            $correlation = $this->correlation($data, $rankVariables, $x, $y);
+            $result['test'] = $correlation['test'];
+            $result['excluded'] = $correlation['excluded'];
+            $result['strength'] = $correlation['test'] ? self::strength(abs($correlation['test']['rho'])) : null;
+        } else {
+            $result['test'] = $result['crosstab']['test'] ?? null;
+            $result['excluded'] = $result['crosstab']['excluded'] ?? 0;
+            $result['strength'] = $result['test'] ? self::strength($result['test']['v']) : null;
+        }
+
+        $result['rejected'] = $result['test'] !== null && $result['test']['p'] <= Hypothesis::ALPHA;
+
+        return $result + ['missing' => false];
+    }
+
     public static function strength(float $size): string
     {
         return match (true) {
@@ -312,8 +370,10 @@ class Analyzer
      */
     public function candidateValues(SurveyData $data, Collection $variables): array
     {
+        // Kategori skala ("c:") juga dilewati: ia turunan dari skor totalnya, dan menguji keduanya
+        // hanya menambah cara untuk "menemukan" hubungan yang sama sampai ada yang bermakna.
         return $variables
-            ->reject(fn (array $variable) => $variable['item'] ?? false)
+            ->reject(fn (array $variable, string $key) => ($variable['item'] ?? false) || str_starts_with($key, 'c:'))
             ->take(self::MAX_SUGGESTION_VARIABLES)
             ->map(fn (array $variable) => $data->responses->map($variable['of'])->all())
             ->all();
@@ -333,6 +393,11 @@ class Analyzer
 
         foreach ($keys as $i => $first) {
             foreach (array_slice($keys, $i + 1) as $second) {
+                // Skor total dan kategori skala yang sama pasti saling berkaitan; tidak perlu disarankan.
+                if (isset($variables[$first]['group']) && ($variables[$first]['group'] === ($variables[$second]['group'] ?? null))) {
+                    continue;
+                }
+
                 $x = [];
                 $y = [];
 
@@ -372,6 +437,11 @@ class Analyzer
 
         foreach ($keys as $i => $first) {
             foreach (array_slice($keys, $i + 1) as $second) {
+                // Skor total dan kategori skala yang sama pasti saling berkaitan; tidak perlu disarankan.
+                if (isset($variables[$first]['group']) && ($variables[$first]['group'] === ($variables[$second]['group'] ?? null))) {
+                    continue;
+                }
+
                 $table = array_fill(0, count($variables[$first]['categories']), array_fill(0, count($variables[$second]['categories']), 0));
 
                 foreach ($values[$first] as $case => $r) {
