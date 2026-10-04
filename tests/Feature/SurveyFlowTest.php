@@ -427,7 +427,8 @@ class SurveyFlowTest extends TestCase
         $this->assertEquals(1, $row['hl1_skor']);          // Setuju dihitung "mudah" = 1
         $this->assertEquals(16, $row['hl_total']);
         $this->assertSame(3, $row['hl_kategori']);         // 13-16 = tinggi
-        $this->assertSame([0, 1, 1], [$row['riwayat_putus'], $row['info_petugas'], $row['obat_pirazinamid']]);
+        // Riwayat putus obat mengikuti kode Bab IV (RPO1 = Ya, RPO2 = Tidak); opsi centang tetap 1/0.
+        $this->assertSame([2, 1, 1], [$row['riwayat_putus'], $row['info_petugas'], $row['obat_pirazinamid']]);
         $this->assertSame([0, 0, 1, 0, 1, 0, 0, 2], [$row['mmas1'], $row['mmas2'], $row['mmas3'], $row['mmas4'], $row['mmas5'], $row['mmas6'], $row['mmas7'], $row['mmas8']]);
         $this->assertEquals(0, $row['mmas3_skor']);        // Ya pada butir 3 = tidak patuh
         $this->assertEquals(1, $row['mmas5_skor']);        // Ya pada butir 5 = patuh

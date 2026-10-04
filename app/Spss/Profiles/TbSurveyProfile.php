@@ -65,7 +65,6 @@ class TbSurveyProfile
                 'codes' => [1, 0],
             ],
             $position === 33 => ['name' => 'mmas8', 'label' => 'MMAS8. '.$question->text, 'measure' => 'ordinal'],
-            $position === 6 => ['name' => 'riwayat_putus', 'label' => self::LABELS[6], 'codes' => [1, 0]],
             $position === 8 => ['name' => 'info', 'label' => self::LABELS[8], 'options' => ['buku', 'internet', 'jurnal', 'petugas']],
             $position === 9 => ['name' => 'obat', 'label' => self::LABELS[9], 'options' => ['rifampisin', 'isoniazid', 'pirazinamid', 'etambutol']],
             default => [
