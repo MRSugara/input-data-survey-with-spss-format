@@ -65,7 +65,7 @@ class TbSurveyProfile
         $optionCount = fn (int $position) => $byPosition->get($position)?->options->count();
 
         return $questions->count() === 33
-            && $byPosition->get(8)?->multiple && $byPosition->get(9)?->multiple
+            && $byPosition->get(8)?->multiple && $byPosition->get(9) !== null
             && collect(range(10, 25))->every(fn ($p) => $optionCount($p) === 4 && ! $byPosition[$p]->multiple)
             && collect(range(26, 32))->every(fn ($p) => $optionCount($p) === 2 && ! $byPosition[$p]->multiple)
             && $optionCount(33) === 5
@@ -126,7 +126,11 @@ class TbSurveyProfile
             // Revisi Bab IV: O1 Rifampisin, O2 Isoniazid, O3 Pirazinamid, O4 Etambutol. Responden
             // umumnya mengonsumsi beberapa obat sekaligus, jadi tiap kode menjadi satu variabel
             // (1 = dikonsumsi sesuai jadwal, 0 = tidak).
-            $position === 9 => ['name' => 'obat', 'label' => self::LABELS[9], 'optionNames' => ['o1', 'o2', 'o3', 'o4']],
+            // Soal 9 sekarang satu pilihan: 1 = Rifampisin, Isoniazid, Pirazinamid, Etambutol;
+            // 2 = Rifampisin, Isoniazid. Versi lama (centang per obat) tetap dikenali.
+            $position === 9 => $question->multiple
+                ? ['name' => 'obat', 'label' => self::LABELS[9], 'optionNames' => ['o1', 'o2', 'o3', 'o4']]
+                : ['name' => 'obat', 'label' => self::LABELS[9], 'measure' => 'nominal'],
             // Isian "Lainnya" pekerjaan hanya sebagai kode angka (pekerjaan_rinci), tanpa kolom teks,
             // supaya semua kolom bisa dihitung.
             $position === 4 => ['name' => 'pekerjaan', 'label' => self::LABELS[4], 'otherText' => false, 'values' => self::VALUES['pekerjaan']],

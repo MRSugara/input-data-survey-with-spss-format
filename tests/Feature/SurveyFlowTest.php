@@ -416,7 +416,7 @@ class SurveyFlowTest extends TestCase
             'q' => $questions[$position]->id, 'type' => 'option', 'option' => $questions[$position]->options[$pick - 1]->id,
         ])->values()->all();
         $answers[] = ['q' => $questions[8]->id, 'type' => 'multi', 'options' => [$questions[8]->options[3]->id], 'other' => false];
-        $answers[] = ['q' => $questions[9]->id, 'type' => 'multi', 'options' => $questions[9]->options->take(3)->pluck('id')->all(), 'other' => false];
+        $answers[] = ['q' => $questions[9]->id, 'type' => 'option', 'option' => $questions[9]->options[1]->id];
 
         Livewire::test(DataEntry::class, ['survey' => $survey])->call('save', $respondent->id, $answers)->assertHasNoErrors();
 
@@ -442,7 +442,8 @@ class SurveyFlowTest extends TestCase
         $this->assertSame(['ordinal'], $variables->where('type', 'number')->except('no')->pluck('measure')->unique()->values()->all());
 
         // Riwayat putus obat mengikuti kode Bab IV (RPO1 = Ya, RPO2 = Tidak); opsi centang tetap 1/0.
-        $this->assertSame([2, 1], [$row['riwayat_putus'], $row['o3']]);
+        $this->assertSame([2, 2], [$row['riwayat_putus'], $row['obat']]);
+        $this->assertSame('Rifampisin, Isoniazid', $variables['obat']['values'][2]);
         $this->assertSame([1 => 'RPO1 Ya', 2 => 'RPO2 Tidak'], $variables['riwayat_putus']['values']);
         $this->assertSame('PK4 Lain-lain', $variables['pekerjaan']['values'][4]);
 

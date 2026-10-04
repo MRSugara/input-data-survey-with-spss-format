@@ -87,7 +87,7 @@ class TbSurveySeeder extends Seeder
                 ['Riwayat Tusuk Obat atau mengulang pengobatan', $yesNo],
                 ['Pendapatan', ['Kurang dari UMR Kota Malang', 'Lebih dari UMR Kota Malang']],
                 ['Sumber Informasi TB', ['Buku/media cetak', 'Internet/sosmed', 'Jurnal artikel ilmiah', 'Petugas kesehatan'], true, true],
-                ['Obat yang dikonsumsi Sesuai Jadwal', ['Rifampisin', 'Isoniazid', 'Pirazinamid', 'Etambutol'], false, true],
+                ['Obat yang dikonsumsi Sesuai Jadwal', ['Rifampisin, Isoniazid, Pirazinamid, Etambutol', 'Rifampisin, Isoniazid']],
             ],
             'II. Kuesioner Health Literacy' => array_map(fn (string $text) => [$text, $likert], [
                 'Saya mudah mencari informasi tentang TB',
