@@ -4,7 +4,6 @@ namespace App\Reports;
 
 use App\Analysis\Analyzer;
 use App\Analysis\SurveyData;
-use App\Models\Hypothesis;
 use App\Models\Question;
 use App\Models\Scale;
 use App\Models\Survey;
@@ -302,7 +301,6 @@ class WordReport
             }
 
             $test = $result['test'];
-            $spearman = $hypothesis->test === Hypothesis::TEST_SPEARMAN;
             $crosstab = $result['crosstab'];
 
             if ($crosstab) {
@@ -335,16 +333,24 @@ class WordReport
                 $this->row($table, [$result['x'].' × '.$result['y'], (string) $test['n']]);
             }
 
-            $statistic = $spearman
-                ? 'Uji korelasi Spearman rank: rs = '.$this->fixed($test['rho'], 3)
-                : 'Uji chi-square: χ² = '.$this->fixed($test['chi2'], 3).'; df = '.$test['df'];
+            $primary = $result['primary'];
+            $describe = fn (array $item) => $item['name'].': '.$item['symbol'].' = '.$this->fixed($item['value'], 3)
+                .($item['df'] ? '; df = '.$item['df'] : '').'; p = '.$this->pValue($item['p']);
 
             $decision = $result['rejected']
                 ? 'p ≤ 0,05 sehingga H0 ditolak dan H1 diterima: '.mb_strtolower(mb_substr($hypothesis->statement, 0, 1)).mb_substr($hypothesis->statement, 1)
-                    .' (kekuatan '.$result['strength'].($spearman ? ', arah '.($test['rho'] > 0 ? 'positif' : 'negatif') : '').').'
+                    .' (kekuatan '.$result['strength'].($primary['direction'] ? ', arah '.$primary['direction'] : '').').'
                 : 'p > 0,05 sehingga H0 diterima: tidak terdapat hubungan yang signifikan antara '.$this->plain($result['x']).' dengan '.$this->plain($result['y']).'.';
 
-            $this->note('H'.($i + 1).': '.$hypothesis->statement.'. '.$statistic.'; p = '.$this->pValue($test['p']).'; n = '.$test['n'].'. '.$decision.' Persentase terhadap total responden.');
+            $this->note('H'.($i + 1).': '.$hypothesis->statement.'. Uji '.mb_strtolower(mb_substr($describe($primary), 0, 1)).mb_substr($describe($primary), 1)
+                .'; n = '.$test['n'].'. '.$decision.' Persentase terhadap total responden.');
+
+            // Hasil uji lain pada pasangan variabel yang sama, sebagai pembanding.
+            if ($result['others']) {
+                $this->note('Uji pembanding: '.collect($result['others'])->map(fn (array $item) => $describe($item)
+                    .' ('.($item['rejected'] ? 'bermakna' : 'tidak bermakna')
+                    .($item['valid'] ? '' : "; syarat chi-square tidak terpenuhi, {$item['lowExpected']} dari {$item['cells']} sel berfrekuensi harapan < 5").')')->implode('; ').'.');
+            }
         }
     }
 

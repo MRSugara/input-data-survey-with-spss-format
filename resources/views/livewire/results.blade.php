@@ -63,7 +63,10 @@
         <h2 class="mt-8 text-sm font-semibold text-stone-600">Uji hipotesis</h2>
         <div class="mt-2 space-y-3">
             @foreach ($hypotheses as $item)
-                @php $test = $item['test']; $isSpearman = $item['hypothesis']->test === 'spearman'; @endphp
+                @php
+                    $test = $item['primary'];
+                    $symbol = fn (?string $s) => $s === 'rs' ? 'r<sub>s</sub>' : e($s);
+                @endphp
                 <div wire:key="hypothesis-{{ $item['hypothesis']->id }}" class="rounded-lg border bg-white px-4 py-3 {{ $item['rejected'] ?? false ? 'border-teal-300' : 'border-stone-200' }}">
                     <div class="flex items-start justify-between gap-4">
                         <p class="font-medium">H{{ $loop->iteration }}: {{ $item['hypothesis']->statement }}</p>
@@ -80,14 +83,14 @@
                     @else
                         <p class="mt-1 text-sm text-stone-600">
                             {{ $item['x'] }} <span class="text-stone-400">×</span> {{ $item['y'] }}
-                            · uji {{ $isSpearman ? 'korelasi Spearman rank' : 'chi-square' }} · α = 0,05
+                            · uji {{ mb_strtolower($test['name'] ?? '') ?: $item['hypothesis']->test }} · α = 0,05
                         </p>
 
                         @if ($test)
                             <dl class="mt-3 grid grid-cols-3 gap-2 text-center">
                                 <div class="rounded-md bg-stone-50 px-2 py-2">
-                                    <dt class="text-xs text-stone-500">{!! $isSpearman ? 'r<sub>s</sub>' : 'χ²' !!}</dt>
-                                    <dd class="text-lg font-semibold tabular-nums">{{ $fixed($isSpearman ? $test['rho'] : $test['chi2'], 3) }}</dd>
+                                    <dt class="text-xs text-stone-500">{!! $symbol($test['symbol']) !!}{{ $test['df'] ? ' (df '.$test['df'].')' : '' }}</dt>
+                                    <dd class="text-lg font-semibold tabular-nums">{{ $fixed($test['value'], 3) }}</dd>
                                 </div>
                                 <div class="rounded-md bg-stone-50 px-2 py-2">
                                     <dt class="text-xs text-stone-500">p</dt>
@@ -102,11 +105,51 @@
                             <p class="mt-3 rounded-md px-3 py-2 text-sm {{ $item['rejected'] ? 'bg-teal-50 text-teal-900' : 'bg-stone-50 text-stone-700' }}">
                                 @if ($item['rejected'])
                                     <span class="font-semibold">H0 ditolak, H1 diterima</span> (p ≤ 0,05): terdapat hubungan yang signifikan,
-                                    kekuatan {{ $item['strength'] }}{{ $isSpearman ? ', arah '.($test['rho'] > 0 ? 'positif' : 'negatif') : '' }}.
+                                    kekuatan {{ $item['strength'] }}{{ $test['direction'] ? ', arah '.$test['direction'] : '' }}.
                                 @else
                                     <span class="font-semibold">H0 diterima</span> (p > 0,05): tidak terdapat hubungan yang signifikan.
                                 @endif
                             </p>
+
+                            @if (! $test['valid'])
+                                <p class="mt-2 text-sm text-amber-800">
+                                    {{ $test['lowExpected'] }} dari {{ $test['cells'] }} sel punya frekuensi harapan di bawah 5, jadi syarat chi-square tidak terpenuhi.
+                                </p>
+                            @endif
+
+                            {{-- Hasil uji lain pada pasangan variabel yang sama, sebagai pembanding --}}
+                            @if ($item['others'])
+                                <div class="mt-3 overflow-x-auto">
+                                    <table class="w-full text-sm">
+                                        <thead>
+                                            <tr class="border-b border-stone-200 text-xs text-stone-500">
+                                                <th class="py-1.5 pr-3 text-left font-medium">Uji lain pada variabel yang sama</th>
+                                                <th class="px-3 py-1.5 text-right font-medium">Nilai</th>
+                                                <th class="px-3 py-1.5 text-right font-medium">p</th>
+                                                <th class="py-1.5 pl-3 text-left font-medium">Hasil</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-stone-100">
+                                            @foreach ($item['others'] as $other)
+                                                <tr>
+                                                    <td class="py-1.5 pr-3">{{ $other['name'] }}</td>
+                                                    <td class="px-3 py-1.5 text-right tabular-nums">
+                                                        {!! $symbol($other['symbol']) !!} = {{ $fixed($other['value'], 3) }}{{ $other['df'] ? ', df '.$other['df'] : '' }}
+                                                    </td>
+                                                    <td class="px-3 py-1.5 text-right tabular-nums">{{ $other['p'] < 0.001 ? '< 0,001' : $fixed($other['p'], 3) }}</td>
+                                                    <td class="py-1.5 pl-3 {{ $other['rejected'] ? 'text-teal-700' : 'text-stone-600' }}">
+                                                        {{ $other['rejected'] ? 'Bermakna' : 'Tidak bermakna' }}
+                                                        @unless ($other['valid'])
+                                                            <span class="text-amber-700">· syarat tidak terpenuhi ({{ $other['lowExpected'] }}/{{ $other['cells'] }} sel harapan &lt; 5)</span>
+                                                        @endunless
+                                                    </td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                    <p class="mt-1 text-xs text-stone-500">Keputusan hipotesis memakai uji yang dipilih di atas; baris ini hanya pembanding.</p>
+                                </div>
+                            @endif
 
                             @if ($item['crosstab'])
                                 <div class="mt-3 overflow-x-auto">
@@ -166,6 +209,7 @@
                             <label class="block text-xs font-medium text-stone-500" for="h-test">Uji</label>
                             <select id="h-test" wire:model.live="hypothesisTest" class="mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm focus:border-teal-600 focus:outline-none">
                                 <option value="spearman">Korelasi Spearman rank</option>
+                                <option value="pearson">Korelasi Pearson</option>
                                 <option value="chi_square">Chi-square</option>
                             </select>
                         </div>
@@ -185,7 +229,8 @@
                     @error('hypothesisTest') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
                     <button type="submit" class="rounded-md bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800">Simpan hipotesis</button>
                     <p class="text-xs text-stone-500">
-                        Spearman untuk dua variabel berjenjang (mis. kategori dua skala); chi-square untuk dua variabel kategori.
+                        Spearman untuk dua variabel berjenjang (mis. kategori dua skala), Pearson untuk dua skor angka, chi-square untuk dua variabel kategori.
+                        Hasil dua uji lainnya ikut ditampilkan sebagai pembanding.
                         H0 ditolak bila p ≤ 0,05.
                     </p>
                 </form>
@@ -473,9 +518,9 @@
         </div>
     @endif
 
-    {{-- Korelasi Spearman antara dua variabel yang punya urutan --}}
+    {{-- Korelasi Spearman dan Pearson antara dua variabel yang punya urutan --}}
     @if ($rankVariables->count() >= 2 && $responses > 0)
-        <h2 id="korelasi" class="mt-8 scroll-mt-4 text-sm font-semibold text-stone-600">Korelasi Spearman</h2>
+        <h2 id="korelasi" class="mt-8 scroll-mt-4 text-sm font-semibold text-stone-600">Korelasi (Spearman dan Pearson)</h2>
         <div class="mt-2 rounded-lg border border-stone-200 bg-white px-4 py-3">
             <div class="grid gap-3 sm:grid-cols-2">
                 @foreach (['corX' => 'Variabel pertama', 'corY' => 'Variabel kedua'] as $property => $label)
@@ -508,7 +553,7 @@
                 @endphp
                 <dl class="mt-4 grid grid-cols-3 gap-2 text-center">
                     <div class="rounded-md bg-stone-50 px-2 py-2">
-                        <dt class="text-xs text-stone-500">Koefisien (r<sub>s</sub>)</dt>
+                        <dt class="text-xs text-stone-500">Spearman (r<sub>s</sub>)</dt>
                         <dd class="text-lg font-semibold tabular-nums">{{ $fixed($test['rho'], 3) }}</dd>
                     </div>
                     <div class="rounded-md bg-stone-50 px-2 py-2">
@@ -520,17 +565,26 @@
                         <dd class="text-lg font-semibold tabular-nums">{{ $test['n'] }}</dd>
                     </div>
                 </dl>
+                @if ($pearson = $correlation['pearson'])
+                    <p class="mt-2 rounded-md bg-stone-50 px-3 py-2 text-sm tabular-nums text-stone-700">
+                        Pearson: r = <span class="font-semibold">{{ $fixed($pearson['r'], 3) }}</span>,
+                        p = <span class="font-semibold">{{ $pearson['p'] < 0.001 ? '< 0,001' : $fixed($pearson['p'], 3) }}</span>,
+                        n = {{ $pearson['n'] }}
+                        <span class="text-stone-500">({{ $pearson['p'] <= 0.05 ? 'bermakna' : 'tidak bermakna' }})</span>
+                    </p>
+                @endif
                 <p class="mt-3 text-sm text-stone-700">
                     @if ($test['p'] < 0.05)
-                        Ada hubungan yang bermakna secara statistik (p &lt; 0,05), arahnya
+                        Menurut Spearman, ada hubungan yang bermakna secara statistik (p &lt; 0,05), arahnya
                         <span class="font-medium">{{ $test['rho'] > 0 ? 'positif' : 'negatif' }}</span>
                         dengan kekuatan <span class="font-medium">{{ $strength }}</span>:
                         makin tinggi variabel pertama, makin {{ $test['rho'] > 0 ? 'tinggi' : 'rendah' }} variabel kedua.
                     @else
-                        Tidak ada hubungan yang bermakna secara statistik (p ≥ 0,05).
+                        Menurut Spearman, tidak ada hubungan yang bermakna secara statistik (p ≥ 0,05).
                     @endif
                 </p>
                 <p class="mt-1 text-xs text-stone-500">
+                    Pearson mengandaikan kedua variabel berupa angka berjarak sama dan berdistribusi normal; untuk kategori berjenjang, Spearman yang lazim dipakai.
                     Kekuatan: &lt; 0,20 sangat lemah · 0,20–0,39 lemah · 0,40–0,59 sedang · 0,60–0,79 kuat · ≥ 0,80 sangat kuat.
                     Sesuaikan dengan acuan yang dipakai di penelitian Anda.
                 </p>

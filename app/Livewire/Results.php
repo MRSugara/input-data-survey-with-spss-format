@@ -49,11 +49,11 @@ class Results extends Component
 
         $data = new SurveyData($this->survey);
         $analyzer = new Analyzer;
-        $variables = $this->hypothesisTest === Hypothesis::TEST_SPEARMAN
-            ? $analyzer->rankVariables($data)
-            : $analyzer->crosstabVariables($data);
+        $variables = $this->hypothesisTest === Hypothesis::TEST_CHI_SQUARE
+            ? $analyzer->crosstabVariables($data)
+            : $analyzer->rankVariables($data);
 
-        if (! in_array($this->hypothesisTest, [Hypothesis::TEST_SPEARMAN, Hypothesis::TEST_CHI_SQUARE], true)) {
+        if (! in_array($this->hypothesisTest, [Hypothesis::TEST_SPEARMAN, Hypothesis::TEST_PEARSON, Hypothesis::TEST_CHI_SQUARE], true)) {
             throw ValidationException::withMessages(['hypothesisTest' => 'Pilih uji yang tersedia.']);
         }
 
@@ -98,7 +98,7 @@ class Results extends Component
         $crosstabSuggestions = $analyzer->suggestCrosstabs($data, $variables);
         $correlationSuggestions = $analyzer->suggestCorrelations($data, $rankVariables);
 
-        $hypothesisVariables = $this->hypothesisTest === Hypothesis::TEST_SPEARMAN ? $rankVariables : $variables;
+        $hypothesisVariables = $this->hypothesisTest === Hypothesis::TEST_CHI_SQUARE ? $variables : $rankVariables;
 
         return view('livewire.results', [
             'hypotheses' => $this->survey->hypotheses()->get()->map(fn (Hypothesis $hypothesis) => $analyzer->hypothesis($data, $hypothesis, $rankVariables, $variables)),

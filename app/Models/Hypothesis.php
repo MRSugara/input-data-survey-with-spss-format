@@ -9,6 +9,8 @@ class Hypothesis extends Model
 {
     public const TEST_SPEARMAN = 'spearman';
 
+    public const TEST_PEARSON = 'pearson';
+
     public const TEST_CHI_SQUARE = 'chi_square';
 
     /** Taraf signifikansi: H0 ditolak bila p ≤ alpha. */

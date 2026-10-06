@@ -315,6 +315,29 @@ class AnalysisTest extends TestCase
                 && $second['crosstab']['table'] === [[1, 2], [3, 0]];
         })->assertSee('H0 diterima')->assertSee('H0 ditolak, H1 diterima');
 
+        // Tiap hipotesis juga membawa hasil dua uji lainnya sebagai pembanding.
+        $results->assertViewHas('hypotheses', function ($hypotheses) {
+            [$first, $second] = $hypotheses->all();
+            $others = fn (array $item) => collect($item['others'])->keyBy('type');
+
+            // Spearman (kategori x skor total): pembandingnya Pearson; tabel silang tidak ada karena skor total bukan kategori.
+            // Chi-square (jenis kelamin x kategori): pembandingnya Spearman dan Pearson atas kode yang sama.
+            return $first['primary']['symbol'] === 'rs' && $others($first)->keys()->all() === ['pearson']
+                && $first['crosstab'] === null
+                && $second['primary']['symbol'] === 'χ²' && $second['primary']['df'] === 1 && $second['primary']['valid'] === false
+                && $others($second)->keys()->sort()->values()->all() === ['pearson', 'spearman']
+                && abs($others($second)['spearman']['value'] - (-0.7071)) < 0.001
+                && abs($others($second)['pearson']['value'] - (-0.7071)) < 0.001;
+        })->assertSee('Uji lain pada variabel yang sama');
+
+        // Pearson juga bisa dipilih sebagai uji utama.
+        $results->set('hypothesisTest', 'pearson')->set('hypothesisX', "s:{$scale->id}")->set('hypothesisY', "q:{$gender->id}")
+            ->set('hypothesisStatement', 'Uji Pearson')->call('addHypothesis')->assertHasNoErrors()
+            ->assertViewHas('hypotheses', fn ($hypotheses) => $hypotheses->last()['primary']['symbol'] === 'r'
+                && abs($hypotheses->last()['primary']['value'] - (-0.9045)) < 0.001
+                && $hypotheses->last()['rejected'] === true);
+        $results->call('deleteHypothesis', $survey->hypotheses()->latest('id')->first()->id);
+
         $hypothesis = $survey->hypotheses()->latest('id')->first();
         $results->call('deleteHypothesis', $hypothesis->id);
         $this->assertSame(1, $survey->hypotheses()->count());
@@ -332,7 +355,7 @@ class AnalysisTest extends TestCase
         $this->assertNotFalse(simplexml_load_string($xml));
         $text = html_entity_decode(strip_tags(str_replace('</w:p>', "\n", $xml)));
 
-        foreach (['H2: Terdapat hubungan jenis kelamin dengan sikap', 'p > 0,05 sehingga H0 diterima', 'Survei <uji> & lainnya', 'Tabel 1. Karakteristik responden (n = 6)', 'Gambaran skor skala', 'Distribusi kategori Sikap', 'Uji validitas dan reliabilitas Sikap', 'Korelasi Spearman dengan skor Sikap', 'Jenis kelamin menurut Kategori Sikap', 'Chi-square = 3,000; df = 1'] as $expected) {
+        foreach (['H2: Terdapat hubungan jenis kelamin dengan sikap', 'p > 0,05 sehingga H0 diterima', 'Uji pembanding: Korelasi Spearman rank: rs = -0,707', 'Survei <uji> & lainnya', 'Tabel 1. Karakteristik responden (n = 6)', 'Gambaran skor skala', 'Distribusi kategori Sikap', 'Uji validitas dan reliabilitas Sikap', 'Korelasi Spearman dengan skor Sikap', 'Jenis kelamin menurut Kategori Sikap', 'Chi-square = 3,000; df = 1'] as $expected) {
             $this->assertStringContainsString($expected, $text);
         }
 

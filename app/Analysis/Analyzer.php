@@ -315,39 +315,110 @@ class Analyzer
      */
     public function hypothesis(SurveyData $data, Hypothesis $hypothesis, Collection $rankVariables, Collection $categoricalVariables): array
     {
-        // Kategori skala bernama "c:" di Spearman dan "s:" di tabel silang.
-        $tableKey = fn (string $key) => str_starts_with($key, 'c:') ? 's:'.substr($key, 2) : $key;
-        $spearman = $hypothesis->test === Hypothesis::TEST_SPEARMAN;
-        $variables = $spearman ? $rankVariables : $categoricalVariables;
-        $x = $spearman ? $hypothesis->x : $tableKey($hypothesis->x);
-        $y = $spearman ? $hypothesis->y : $tableKey($hypothesis->y);
+        $correlational = in_array($hypothesis->test, [Hypothesis::TEST_SPEARMAN, Hypothesis::TEST_PEARSON], true);
+
+        // Kunci variabel berbeda antara uji korelasi dan tabel silang: kategori skala bernama
+        // "c:" di korelasi dan "s:" di tabel silang, sedangkan "s:" di korelasi adalah skor total
+        // (tidak punya tabel silang) dan "m:" (opsi centang) tidak punya urutan untuk korelasi.
+        [$rankX, $rankY, $tableX, $tableY] = $correlational
+            ? [$hypothesis->x, $hypothesis->y, self::tableKey($hypothesis->x), self::tableKey($hypothesis->y)]
+            : [self::rankKey($hypothesis->x), self::rankKey($hypothesis->y), $hypothesis->x, $hypothesis->y];
+
+        $variables = $correlational ? $rankVariables : $categoricalVariables;
+        $crosstab = $tableX && $tableY ? $this->crosstab($data, $categoricalVariables, $tableX, $tableY) : null;
+        $correlation = $rankX && $rankY ? $this->correlation($data, $rankVariables, $rankX, $rankY) : null;
 
         $result = [
             'hypothesis' => $hypothesis,
-            'x' => $variables->get($x)['label'] ?? null,
-            'y' => $variables->get($y)['label'] ?? null,
-            'crosstab' => $this->crosstab($data, $categoricalVariables, $tableKey($hypothesis->x), $tableKey($hypothesis->y)),
+            'x' => $variables->get($hypothesis->x)['label'] ?? null,
+            'y' => $variables->get($hypothesis->y)['label'] ?? null,
+            'crosstab' => $crosstab,
             'test' => null,
+            'primary' => null,
+            'others' => [],
         ];
 
         if ($result['x'] === null || $result['y'] === null) {
             return $result + ['missing' => true];
         }
 
-        if ($spearman) {
-            $correlation = $this->correlation($data, $rankVariables, $x, $y);
-            $result['test'] = $correlation['test'];
-            $result['excluded'] = $correlation['excluded'];
-            $result['strength'] = $correlation['test'] ? self::strength(abs($correlation['test']['rho'])) : null;
-        } else {
-            $result['test'] = $result['crosstab']['test'] ?? null;
-            $result['excluded'] = $result['crosstab']['excluded'] ?? 0;
-            $result['strength'] = $result['test'] ? self::strength($result['test']['v']) : null;
-        }
+        // Ketiga uji dihitung pada pasangan variabel yang sama; keputusan hipotesis tetap
+        // memakai uji yang dipilih, dua lainnya ditampilkan sebagai pembanding.
+        $tests = [
+            Hypothesis::TEST_SPEARMAN => $correlation['test'] ?? null,
+            Hypothesis::TEST_PEARSON => $correlation['pearson'] ?? null,
+            Hypothesis::TEST_CHI_SQUARE => $crosstab['test'] ?? null,
+        ];
 
-        $result['rejected'] = $result['test'] !== null && $result['test']['p'] <= Hypothesis::ALPHA;
+        $result['test'] = $tests[$hypothesis->test] ?? null;
+        $result['primary'] = self::describeTest($hypothesis->test, $result['test']);
+        $result['others'] = collect($tests)
+            ->except($hypothesis->test)
+            ->map(fn (?array $raw, string $type) => self::describeTest($type, $raw))
+            ->filter()
+            ->values()
+            ->all();
+        $result['excluded'] = $correlational ? ($correlation['excluded'] ?? 0) : ($crosstab['excluded'] ?? 0);
+        $result['strength'] = $result['primary']['strength'] ?? null;
+        $result['rejected'] = $result['primary']['rejected'] ?? false;
 
         return $result + ['missing' => false];
+    }
+
+    /**
+     * Bentuk seragam untuk menampilkan hasil satu uji, apa pun jenisnya.
+     *
+     * @param  array<string, mixed>|null  $raw
+     * @return array<string, mixed>|null
+     */
+    public static function describeTest(string $type, ?array $raw): ?array
+    {
+        if ($raw === null) {
+            return null;
+        }
+
+        [$name, $symbol, $value, $size] = match ($type) {
+            Hypothesis::TEST_SPEARMAN => ['Korelasi Spearman rank', 'rs', $raw['rho'], abs($raw['rho'])],
+            Hypothesis::TEST_PEARSON => ['Korelasi Pearson', 'r', $raw['r'], abs($raw['r'])],
+            default => ['Chi-square', 'χ²', $raw['chi2'], $raw['v']],
+        };
+
+        $chiSquare = $type === Hypothesis::TEST_CHI_SQUARE;
+
+        return [
+            'type' => $type,
+            'name' => $name,
+            'symbol' => $symbol,
+            'value' => $value,
+            'p' => $raw['p'],
+            'n' => $raw['n'],
+            'df' => $chiSquare ? $raw['df'] : null,
+            'direction' => $chiSquare ? null : ($value > 0 ? 'positif' : 'negatif'),
+            'strength' => self::strength($size),
+            'rejected' => $raw['p'] <= Hypothesis::ALPHA,
+            // Syarat chi-square: paling banyak 20% sel berfrekuensi harapan < 5, dan tidak ada yang < 1.
+            'valid' => ! $chiSquare || ($raw['lowExpected'] / $raw['cells'] <= 0.2 && $raw['minExpected'] >= 1),
+            'lowExpected' => $chiSquare ? $raw['lowExpected'] : null,
+            'cells' => $chiSquare ? $raw['cells'] : null,
+        ];
+    }
+
+    private static function tableKey(string $key): ?string
+    {
+        return match (true) {
+            str_starts_with($key, 'c:') => 's:'.substr($key, 2),
+            str_starts_with($key, 's:') => null,
+            default => $key,
+        };
+    }
+
+    private static function rankKey(string $key): ?string
+    {
+        return match (true) {
+            str_starts_with($key, 's:') => 'c:'.substr($key, 2),
+            str_starts_with($key, 'm:') => null,
+            default => $key,
+        };
     }
 
     public static function strength(float $size): string
@@ -504,6 +575,7 @@ class Analyzer
             'y' => $second['label'],
             'excluded' => $data->responses->count() - count($left),
             'test' => Stats::spearman($left, $right),
+            'pearson' => Stats::pearson($left, $right),
         ];
     }
 
