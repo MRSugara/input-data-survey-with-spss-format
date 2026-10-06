@@ -403,7 +403,7 @@ class Analyzer
         ];
     }
 
-    private static function tableKey(string $key): ?string
+    public static function tableKey(string $key): ?string
     {
         return match (true) {
             str_starts_with($key, 'c:') => 's:'.substr($key, 2),
@@ -412,7 +412,7 @@ class Analyzer
         };
     }
 
-    private static function rankKey(string $key): ?string
+    public static function rankKey(string $key): ?string
     {
         return match (true) {
             str_starts_with($key, 's:') => 'c:'.substr($key, 2),

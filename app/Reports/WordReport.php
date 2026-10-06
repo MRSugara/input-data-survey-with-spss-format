@@ -3,7 +3,9 @@
 namespace App\Reports;
 
 use App\Analysis\Analyzer;
+use App\Analysis\Stats;
 use App\Analysis\SurveyData;
+use App\Models\Hypothesis;
 use App\Models\Question;
 use App\Models\Scale;
 use App\Models\Survey;
@@ -351,7 +353,183 @@ class WordReport
                     .' ('.($item['rejected'] ? 'bermakna' : 'tidak bermakna')
                     .($item['valid'] ? '' : "; syarat chi-square tidak terpenuhi, {$item['lowExpected']} dari {$item['cells']} sel berfrekuensi harapan < 5").')')->implode('; ').'.');
             }
+
+            $this->spssOutput($data, $hypothesis, $result, $rank);
         }
+    }
+
+    /**
+     * Tabel keluaran bergaya SPSS untuk satu hipotesis: Correlations (Pearson), Nonparametric
+     * Correlations (Spearman's rho), Crosstabulation, dan Chi-Square Tests. Label dan format
+     * angkanya mengikuti SPSS supaya mudah dicocokkan dengan Output Viewer.
+     *
+     * @param  array<string, mixed>  $result
+     * @param  Collection<string, array<string, mixed>>  $rank
+     */
+    private function spssOutput(SurveyData $data, Hypothesis $hypothesis, array $result, $rank): void
+    {
+        $correlational = $hypothesis->test !== Hypothesis::TEST_CHI_SQUARE;
+        $x = $correlational ? $hypothesis->x : Analyzer::rankKey($hypothesis->x);
+        $y = $correlational ? $hypothesis->y : Analyzer::rankKey($hypothesis->y);
+        $pairs = [];
+
+        // Untuk dua kategori skala, skor totalnya ikut dikorelasikan (seperti hl_total dengan mmas_total).
+        if ($x && $y && str_starts_with($x, 'c:') && str_starts_with($y, 'c:')) {
+            $pairs[] = ['s:'.substr($x, 2), 's:'.substr($y, 2)];
+        }
+
+        if ($x && $y) {
+            $pairs[] = [$x, $y];
+        }
+
+        foreach ($pairs as $pair) {
+            $variables = array_map(fn (string $key) => $rank->get($key), $pair);
+
+            if (in_array(null, $variables, true)) {
+                continue;
+            }
+
+            $labels = array_map(fn (array $variable) => $this->shortLabel($variable['label']), $variables);
+            $series = array_map(fn (array $variable) => $data->responses->map($variable['of'])->all(), $variables);
+
+            $this->correlationMatrix('Correlations', 'Pearson Correlation', $labels, $series, fn ($a, $b) => ($test = Stats::pearson($a, $b)) ? [$test['r'], $test['p']] : null);
+            $this->correlationMatrix("Nonparametric Correlations (Spearman's rho)", 'Correlation Coefficient', $labels, $series, fn ($a, $b) => ($test = Stats::spearman($a, $b)) ? [$test['rho'], $test['p']] : null);
+        }
+
+        if ($result['crosstab'] && $result['crosstab']['test']) {
+            $this->crosstabulation($result['crosstab']);
+            $this->chiSquareTests($result['crosstab']['test']);
+        }
+    }
+
+    /**
+     * @param  array<int, string>  $labels
+     * @param  array<int, array<int, float|null>>  $series
+     */
+    private function correlationMatrix(string $title, string $statistic, array $labels, array $series, callable $test): void
+    {
+        $width = (int) floor(4400 / count($labels));
+        $columns = [' ' => self::FULL_WIDTH - 2000 - $width * count($labels), '  ' => 2000];
+
+        foreach ($labels as $label) {
+            $columns[$label] = $width;
+        }
+
+        $table = $this->table($title.': '.implode(' dan ', $labels), $columns);
+        $flags = [];
+
+        foreach ($labels as $i => $label) {
+            $coefficients = [];
+            $significance = [];
+            $counts = [];
+
+            foreach ($labels as $j => $other) {
+                // Pasangan lengkap saja (pairwise), seperti /MISSING=PAIRWISE di SPSS.
+                $a = [];
+                $b = [];
+
+                foreach ($series[$i] as $case => $value) {
+                    if ($value !== null && $series[$j][$case] !== null) {
+                        $a[] = $value;
+                        $b[] = $series[$j][$case];
+                    }
+                }
+
+                $counts[] = (string) count($a);
+
+                if ($i === $j) {
+                    $coefficients[] = $statistic === 'Pearson Correlation' ? '1' : '1.000';
+                    $significance[] = '';
+
+                    continue;
+                }
+
+                $outcome = $test($a, $b);
+                $flag = $outcome === null ? '' : ($outcome[1] < 0.01 ? '**' : ($outcome[1] < 0.05 ? '*' : ''));
+                $flags[$flag] = true;
+                $coefficients[] = $outcome === null ? '.' : $this->spss($outcome[0]).$flag;
+                $significance[] = $outcome === null ? '.' : $this->spssSig($outcome[1]);
+            }
+
+            $this->row($table, [[$label, ['bold' => true]], $statistic, ...$coefficients]);
+            $this->row($table, ['', 'Sig. (2-tailed)', ...$significance]);
+            $this->row($table, ['', 'N', ...$counts]);
+        }
+
+        if (isset($flags['**'])) {
+            $this->note('**. Correlation is significant at the 0.01 level (2-tailed).');
+        }
+
+        if (isset($flags['*'])) {
+            $this->note('*. Correlation is significant at the 0.05 level (2-tailed).');
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $crosstab
+     */
+    private function crosstabulation(array $crosstab): void
+    {
+        $rowLabel = $this->shortLabel($crosstab['row']['label']);
+        $columnLabel = $this->shortLabel($crosstab['column']['label']);
+        $total = array_sum($crosstab['rowTotals']);
+
+        // Kategori tanpa responden tidak ditampilkan, sama seperti SPSS.
+        $rows = array_keys(array_filter($crosstab['rowTotals']));
+        $columnKeys = array_keys(array_filter($crosstab['columnTotals']));
+        $width = (int) floor(4200 / (count($columnKeys) + 1));
+        $columns = [$rowLabel => self::FULL_WIDTH - 2100 - $width * (count($columnKeys) + 1), ' ' => 2100];
+
+        foreach ($columnKeys as $c) {
+            $columns[$crosstab['column']['categories'][$c]] = $width;
+        }
+
+        $table = $this->table("{$rowLabel} * {$columnLabel} Crosstabulation", $columns + ['Total' => $width]);
+        $percent = fn (float $part, float $whole) => $whole > 0 ? number_format($part / $whole * 100, 1, '.', '').'%' : '0.0%';
+
+        $block = function (string $label, array $counts, int $rowTotal) use ($table, $crosstab, $columnKeys, $total, $percent, $rowLabel, $columnLabel) {
+            $this->row($table, [[$label, ['bold' => true]], 'Count', ...array_map('strval', $counts), (string) $rowTotal]);
+            $this->row($table, ['', 'Expected Count', ...array_map(fn ($c) => number_format($rowTotal * $crosstab['columnTotals'][$c] / $total, 1, '.', ''), $columnKeys), number_format($rowTotal, 1, '.', '')]);
+            $this->row($table, ['', "% within {$rowLabel}", ...array_map(fn ($count) => $percent($count, $rowTotal), $counts), '100.0%']);
+            $this->row($table, ['', "% within {$columnLabel}", ...array_map(fn ($count, $c) => $percent($count, $crosstab['columnTotals'][$c]), $counts, $columnKeys), $percent($rowTotal, $total)]);
+        };
+
+        foreach ($rows as $r) {
+            $block($crosstab['row']['categories'][$r], array_map(fn ($c) => $crosstab['table'][$r][$c], $columnKeys), $crosstab['rowTotals'][$r]);
+        }
+
+        $block('Total', array_map(fn ($c) => $crosstab['columnTotals'][$c], $columnKeys), $total);
+    }
+
+    /**
+     * @param  array<string, mixed>  $test
+     */
+    private function chiSquareTests(array $test): void
+    {
+        $table = $this->table('Chi-Square Tests', [' ' => 3600, 'Value' => 1500, 'df' => 900, 'Asymptotic Significance (2-sided)' => 3000]);
+
+        $this->row($table, ['Pearson Chi-Square', number_format($test['chi2'], 3, '.', '').'a', (string) $test['df'], $this->spssSig($test['p'])]);
+        $this->row($table, ['Likelihood Ratio', number_format($test['likelihood'], 3, '.', ''), (string) $test['df'], $this->spssSig($test['likelihoodP'])]);
+
+        if ($test['linear'] !== null) {
+            $this->row($table, ['Linear-by-Linear Association', number_format($test['linear'], 3, '.', ''), '1', $this->spssSig($test['linearP'])]);
+        }
+
+        $this->row($table, ['N of Valid Cases', (string) $test['n'], '', '']);
+        $this->note('a. '.$test['lowExpected'].' cells ('.number_format($test['lowExpected'] / $test['cells'] * 100, 1, '.', '').'%) have expected count less than 5. The minimum expected count is '.number_format($test['minExpected'], 2, '.', '').'.');
+    }
+
+    /**
+     * Angka gaya SPSS: tiga desimal, titik desimal, tanpa nol di depan (.532, -.335).
+     */
+    private function spss(float $value): string
+    {
+        return preg_replace('/^(-?)0\./', '$1.', number_format($value, 3, '.', ''));
+    }
+
+    private function spssSig(float $p): string
+    {
+        return $p < 0.001 ? '<.001' : $this->spss($p);
     }
 
     private function plain(string $label): string

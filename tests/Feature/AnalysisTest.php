@@ -45,6 +45,12 @@ class AnalysisTest extends TestCase
         $this->assertEqualsWithDelta(12.0, $test['minExpected'], 0.0001);
         $this->assertEqualsWithDelta(sqrt(0.7937 / 100), $test['v'], 0.0001);
 
+        // Likelihood ratio dan linear-by-linear, pembanding dari scipy dan (n - 1) r².
+        $this->assertEqualsWithDelta(0.8043, $test['likelihood'], 0.0001);
+        $this->assertEqualsWithDelta(0.3698, $test['likelihoodP'], 0.0001);
+        $this->assertEqualsWithDelta(0.7857, $test['linear'], 0.0001);
+        $this->assertEqualsWithDelta(0.3754, $test['linearP'], 0.0001);
+
         // Kolom yang seluruhnya nol tidak ikut dihitung.
         $this->assertSame(1, Stats::chiSquare([[10, 0, 20], [30, 0, 40]])['df']);
         $this->assertNull(Stats::chiSquare([[10, 0], [30, 0]]));
@@ -336,9 +342,9 @@ class AnalysisTest extends TestCase
             ->assertViewHas('hypotheses', fn ($hypotheses) => $hypotheses->last()['primary']['symbol'] === 'r'
                 && abs($hypotheses->last()['primary']['value'] - (-0.9045)) < 0.001
                 && $hypotheses->last()['rejected'] === true);
-        $results->call('deleteHypothesis', $survey->hypotheses()->latest('id')->first()->id);
+        $results->call('deleteHypothesis', $survey->hypotheses()->reorder()->latest('id')->first()->id);
 
-        $hypothesis = $survey->hypotheses()->latest('id')->first();
+        $hypothesis = $survey->hypotheses()->reorder()->latest('id')->first();
         $results->call('deleteHypothesis', $hypothesis->id);
         $this->assertSame(1, $survey->hypotheses()->count());
         $results->set('hypothesisTest', 'chi_square')->set('hypothesisX', "q:{$gender->id}")->set('hypothesisY', "s:{$scale->id}")
@@ -355,7 +361,7 @@ class AnalysisTest extends TestCase
         $this->assertNotFalse(simplexml_load_string($xml));
         $text = html_entity_decode(strip_tags(str_replace('</w:p>', "\n", $xml)));
 
-        foreach (['H2: Terdapat hubungan jenis kelamin dengan sikap', 'p > 0,05 sehingga H0 diterima', 'Uji pembanding: Korelasi Spearman rank: rs = -0,707', 'Survei <uji> & lainnya', 'Tabel 1. Karakteristik responden (n = 6)', 'Gambaran skor skala', 'Distribusi kategori Sikap', 'Uji validitas dan reliabilitas Sikap', 'Korelasi Spearman dengan skor Sikap', 'Jenis kelamin menurut Kategori Sikap', 'Chi-square = 3,000; df = 1'] as $expected) {
+        foreach (['Correlations: Kategori Sikap dan Skor total Sikap', "Nonparametric Correlations (Spearman's rho)", 'Pearson Correlation', 'Sig. (2-tailed)', 'Crosstabulation', 'Expected Count', 'Chi-Square Tests', 'Likelihood Ratio', 'Linear-by-Linear Association', 'have expected count less than 5', 'H2: Terdapat hubungan jenis kelamin dengan sikap', 'p > 0,05 sehingga H0 diterima', 'Uji pembanding: Korelasi Spearman rank: rs = -0,707', 'Survei <uji> & lainnya', 'Tabel 1. Karakteristik responden (n = 6)', 'Gambaran skor skala', 'Distribusi kategori Sikap', 'Uji validitas dan reliabilitas Sikap', 'Korelasi Spearman dengan skor Sikap', 'Jenis kelamin menurut Kategori Sikap', 'Chi-square = 3,000; df = 1'] as $expected) {
             $this->assertStringContainsString($expected, $text);
         }
 

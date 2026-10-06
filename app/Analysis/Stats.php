@@ -95,6 +95,8 @@ class Stats
      */
     public static function chiSquare(array $table): ?array
     {
+        // Nomor kategori asli disimpan dulu: dipakai sebagai skor pada uji linear-by-linear.
+        $rowCodes = array_keys(array_filter($table, fn (array $row) => array_sum($row) > 0));
         $table = array_values(array_filter($table, fn (array $row) => array_sum($row) > 0));
 
         if ($table === []) {
@@ -116,17 +118,32 @@ class Stats
         }
 
         $chi2 = 0.0;
+        $likelihood = 0.0;
         $minExpected = INF;
         $lowExpected = 0;
+        $x = [];
+        $y = [];
 
         foreach ($table as $r => $row) {
             foreach ($columns as $c => $column) {
+                $observed = $row[$column];
                 $expected = $rowTotals[$r] * $columnTotals[$c] / $n;
-                $chi2 += ($row[$column] - $expected) ** 2 / $expected;
+                $chi2 += ($observed - $expected) ** 2 / $expected;
+                $likelihood += $observed > 0 ? 2 * $observed * log($observed / $expected) : 0;
                 $minExpected = min($minExpected, $expected);
                 $lowExpected += $expected < 5 ? 1 : 0;
+
+                for ($i = 0; $i < $observed; $i++) {
+                    $x[] = $rowCodes[$r] + 1;
+                    $y[] = $column + 1;
+                }
             }
         }
+
+        // Linear-by-linear association (Mantel-Haenszel): (n - 1) r², df = 1, dengan r korelasi
+        // Pearson antara nomor kategori baris dan kolom.
+        $r = self::pearson($x, $y)['r'] ?? null;
+        $linear = $r === null ? null : ($n - 1) * $r ** 2;
 
         return [
             'chi2' => $chi2,
@@ -138,6 +155,10 @@ class Stats
             'minExpected' => $minExpected,
             'lowExpected' => $lowExpected,
             'cells' => count($table) * count($columns),
+            'likelihood' => $likelihood,
+            'likelihoodP' => self::chiSquareP($likelihood, $df),
+            'linear' => $linear,
+            'linearP' => $linear === null ? null : self::chiSquareP($linear, 1),
         ];
     }
 
